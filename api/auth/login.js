@@ -35,7 +35,13 @@ export default async function handler(req, res) {
       const decodedJwt = jwt.decode(idToken, { complete: true });
       const expectedProjectId = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID;
 
-      if (decodedJwt && decodedJwt.payload && decodedJwt.payload.iss && decodedJwt.payload.iss.includes("securetoken.google.com")) {
+      if (
+        expectedProjectId &&
+        decodedJwt &&
+        decodedJwt.payload &&
+        decodedJwt.payload.iss &&
+        decodedJwt.payload.iss.includes("securetoken.google.com")
+      ) {
         try {
           const kid = decodedJwt.header?.kid;
           const certRes = await fetch(
@@ -67,11 +73,14 @@ export default async function handler(req, res) {
           );
           if (verifyRes.ok) {
             const googlePayload = await verifyRes.json();
-            if (!googlePayload.error && googlePayload.email) {
-              const expectedAud = process.env.GOOGLE_CLIENT_ID;
-              if (!expectedAud || googlePayload.aud === expectedAud || googlePayload.aud === expectedProjectId) {
-                tokenPayload = googlePayload;
-              }
+            const allowedAudiences = [process.env.GOOGLE_CLIENT_ID, expectedProjectId].filter(Boolean);
+            if (
+              !googlePayload.error &&
+              googlePayload.email &&
+              allowedAudiences.length > 0 &&
+              allowedAudiences.includes(googlePayload.aud)
+            ) {
+              tokenPayload = googlePayload;
             }
           }
         } catch (e) {
@@ -79,8 +88,11 @@ export default async function handler(req, res) {
         }
       }
 
-      if (!tokenPayload || !tokenPayload.email) {
-        console.warn("Security Alert: Invalid or unverified ID token presented");
+      const isEmailVerified =
+        tokenPayload?.email_verified === true || tokenPayload?.email_verified === "true";
+
+      if (!tokenPayload || !tokenPayload.email || !isEmailVerified) {
+        console.warn("Security Alert: Invalid, unverified, or unverified-email ID token presented");
         return res.status(401).json({ error: "Unauthorized: Invalid or expired Google authentication." });
       }
 
@@ -93,8 +105,10 @@ export default async function handler(req, res) {
       verifiedName = tokenPayload.name || fallbackName || verifiedEmail.split("@")[0];
       verifiedAvatar = tokenPayload.picture || fallbackAvatar || "";
     } else {
-      // Dev/test-only fallback bypass
-      if (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test") {
+      // Dev/test-only fallback bypass (never active in production or preview)
+      const isVercelHosted =
+        process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview";
+      if (isVercelHosted || (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test")) {
         return res.status(401).json({ error: "Unauthorized: Google cryptographic ID token required." });
       }
       if (!fallbackUid || !fallbackEmail) {
@@ -119,6 +133,7 @@ export default async function handler(req, res) {
     // Serialize JWT token into a secure HttpOnly cookie
     const cookie = createSessionCookie(token);
     res.setHeader("Set-Cookie", cookie);
+    res.setHeader("Cache-Control", "no-store, private");
 
     return res.status(200).json({
       success: true,

@@ -60,9 +60,12 @@ export function getAllowedCorsOrigin(req) {
  */
 export function getClientFingerprint(req) {
   if (!req) return "";
-  const ua = req.headers?.["user-agent"] || "unknown_ua";
-  const lang = req.headers?.["accept-language"] || "";
-  return crypto.createHash("sha256").update(`${ua}|${lang.slice(0, 10)}`).digest("hex").slice(0, 16);
+  const rawUa = req.headers?.["user-agent"] || "unknown_ua";
+  // Strip version numbers so routine browser auto-updates do not invalidate sessions
+  const ua = rawUa.replace(/\d+(\.\d+)*/g, "x");
+  const rawLang = req.headers?.["accept-language"] || "";
+  const primaryLang = rawLang.split(",")[0].split(";")[0].split("-")[0].trim().toLowerCase();
+  return crypto.createHash("sha256").update(`${ua}|${primaryLang}`).digest("hex").slice(0, 16);
 }
 
 /**
@@ -78,7 +81,7 @@ export function signToken(payload, expiresIn = "30d", req = null) {
  */
 export function verifyToken(token, req = null) {
   try {
-    const decoded = jwt.verify(token, SECRET_KEY);
+    const decoded = jwt.verify(token, SECRET_KEY, { algorithms: ["HS256"] });
     
     // Anti-Session Hijacking: If token was bound to a client fingerprint, verify that current request matches
     if (req && decoded.fpt) {

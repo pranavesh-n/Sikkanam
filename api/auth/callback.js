@@ -81,13 +81,14 @@ export default async function handler(req, res) {
     );
     const userData = await userResponse.json();
 
-    if (userData.error) {
-      console.warn("OAuth userinfo error:", userData.error?.message || userData.error);
+    if (userData.error || !userData.email || userData.verified_email !== true) {
+      console.warn("OAuth userinfo error or unverified email:", userData.error?.message || userData.error);
       res.setHeader("Set-Cookie", clearStateCookie);
-      return res.status(400).json({ error: "Failed to fetch user data from Google." });
+      return res.status(401).json({ error: "Verified Google email required." });
     }
 
-    const { email, name, picture } = userData;
+    const email = userData.email.toLowerCase();
+    const { name, picture } = userData;
 
     // 3. Database connection and User creation/update
     let { data: user, error: userError } = await supabase
@@ -129,7 +130,11 @@ export default async function handler(req, res) {
     }
 
     // 4. Create anti-hijacking JWT bound to client device
-    const token = signToken({ id: user.id, email: user.email }, "30d", req);
+    const token = signToken(
+      { id: user.id, email: user.email, name: user.name, avatar: user.avatar },
+      "30d",
+      req
+    );
 
     // 5. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state cookie
     const cookie = createSessionCookie(token);

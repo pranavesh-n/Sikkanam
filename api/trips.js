@@ -102,11 +102,11 @@ export default async function handler(req, res) {
 
     // 3. PUT: Update Trip Name or Details strictly in Supabase
     if (req.method === "PUT") {
-      const id = req.query.id || req.body.id;
-      const { name, destination, duration, style, budget, itinerary } = req.body;
+      const id = req.query?.id ?? req.body?.id;
+      const { name, destination, duration, style, budget, itinerary } = req.body || {};
 
-      if (!id) {
-        return res.status(400).json({ error: "Missing trip ID" });
+      if ((typeof id !== "string" && typeof id !== "number") || String(id).trim() === "") {
+        return res.status(400).json({ error: "Invalid or missing trip ID" });
       }
 
       const updates = {};
@@ -146,10 +146,10 @@ export default async function handler(req, res) {
 
     // 4. DELETE: Delete Trip strictly from Supabase
     if (req.method === "DELETE") {
-      const id = req.query.id || req.body.id;
+      const id = req.query?.id ?? req.body?.id;
 
-      if (!id) {
-        return res.status(400).json({ error: "Missing trip ID" });
+      if ((typeof id !== "string" && typeof id !== "number") || String(id).trim() === "") {
+        return res.status(400).json({ error: "Invalid or missing trip ID" });
       }
 
       const query = applyUserFilter(

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { auth, db, googleProvider } from "@/lib/firebase";
 import { signInWithPopup, onAuthStateChanged } from "firebase/auth";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { checkIsRunningStandalone } from "@/lib/pwa";
 
 export interface UserType {
@@ -25,13 +25,30 @@ interface AuthContextType {
 
 const EXPLICIT_LOGIN_KEY = "sikkanam_explicit_login";
 const SESSION_STARTED_KEY = "sikkanam_session_started_at";
+const CACHED_USER_KEY = "sikkanam_cached_user";
+
+const readCachedUser = (): UserType | null => {
+  try {
+    const raw = localStorage.getItem(CACHED_USER_KEY);
+    return raw ? (JSON.parse(raw) as UserType) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedUser = (u: UserType | null) => {
+  try {
+    if (u) {
+      localStorage.setItem(CACHED_USER_KEY, JSON.stringify(u));
+    } else {
+      localStorage.removeItem(CACHED_USER_KEY);
+    }
+  } catch { }
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserType | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [authReady, setAuthReady] = useState(false);
   const [explicitLogin, setExplicitLogin] = useState<boolean>(() => {
     try {
       return (
@@ -42,6 +59,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
   });
+  const [user, setUser] = useState<UserType | null>(() => {
+    try {
+      const hasExplicit =
+        localStorage.getItem(EXPLICIT_LOGIN_KEY) === "true" ||
+        sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true";
+      return hasExplicit ? readCachedUser() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const purgeStaleSession = async () => {
@@ -50,6 +79,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
       localStorage.removeItem(SESSION_STARTED_KEY);
     } catch (e) { }
+    writeCachedUser(null);
     setUser(null);
     setExplicitLogin(false);
     try {
@@ -62,9 +92,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const checkAuth = async () => {
     const isStandalone = checkIsRunningStandalone();
-    const isExplicitInSession = typeof window !== "undefined" && sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true";
+    const hasExplicitLogin =
+      typeof window !== "undefined" &&
+      (localStorage.getItem(EXPLICIT_LOGIN_KEY) === "true" ||
+        sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true");
 
-    if (!isStandalone && !isExplicitInSession) {
+    if (!isStandalone && !hasExplicitLogin) {
+      writeCachedUser(null);
       setUser(null);
       setExplicitLogin(false);
       setLoading(false);
@@ -78,19 +112,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const data = await res.json();
         if (data.loggedIn && data.user) {
           setUser(data.user);
+          writeCachedUser(data.user);
           setExplicitLogin(true);
           try {
             sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-            if (isStandalone) {
-              localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-            }
+            localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
             if (!localStorage.getItem(SESSION_STARTED_KEY)) {
               localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
             }
           } catch (e) { }
+        } else {
+          // Authoritative server response: session is no longer valid
+          writeCachedUser(null);
+          setUser(null);
+          setExplicitLogin(false);
+          try {
+            localStorage.removeItem(EXPLICIT_LOGIN_KEY);
+            sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
+            localStorage.removeItem(SESSION_STARTED_KEY);
+          } catch (e) { }
         }
       }
     } catch (err) {
+      // Do not clear session on transient network/offline errors
       setError("Failed to check auth");
     } finally {
       setLoading(false);
@@ -101,21 +145,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithGoogle = async () => {
     setLoading(true);
     setError(null);
-    const isStandalone = checkIsRunningStandalone();
     try {
-      const sessionTimestamp = Date.now();
+      const result = await signInWithPopup(auth, googleProvider);
+      const firebaseUser = result.user;
+
+      const lastSignInMs = firebaseUser.metadata?.lastSignInTime
+        ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
+        : 0;
+      const sessionTimestamp = Math.max(Date.now(), Number.isFinite(lastSignInMs) ? lastSignInMs : 0);
+
       try {
         sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        if (isStandalone) {
-          localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        }
+        localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
         localStorage.setItem(SESSION_STARTED_KEY, sessionTimestamp.toString());
         sessionStorage.removeItem("sikkanam_applock_unlocked_session");
       } catch (e) { }
       setExplicitLogin(true);
-
-      const result = await signInWithPopup(auth, googleProvider);
-      const firebaseUser = result.user;
 
       const newUser: UserType = {
         _id: firebaseUser.uid,
@@ -125,6 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       setUser(newUser);
+      writeCachedUser(newUser);
 
       const idToken = await firebaseUser.getIdToken();
 
@@ -153,12 +199,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return true;
     } catch (err: any) {
       console.error("Google sign-in error:", err);
-      try {
-        localStorage.removeItem(EXPLICIT_LOGIN_KEY);
-        sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
-        localStorage.removeItem(SESSION_STARTED_KEY);
-      } catch (e) { }
-      setExplicitLogin(false);
       setError(err.message || "Sign in failed");
       return false;
     } finally {
@@ -190,6 +230,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           doc(db, "usersettings", key),
           {
             lastLogoutAt: new Date().toISOString(),
+            lastLogoutServerAt: serverTimestamp(),
             sessionVersion: Date.now(),
             updatedAt: new Date().toISOString(),
           },
@@ -228,14 +269,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       onSnapshot(
         doc(db, "usersettings", key),
         (docSnap) => {
-          if (docSnap.exists()) {
+          if (docSnap.exists() && !docSnap.metadata.hasPendingWrites) {
             const data = docSnap.data();
-            if (data.lastLogoutAt) {
-              const logoutTime = new Date(data.lastLogoutAt).getTime();
+            const serverLogoutMs = data.lastLogoutServerAt?.toMillis?.();
+            const isoLogoutMs = data.lastLogoutAt ? new Date(data.lastLogoutAt).getTime() : 0;
+            const logoutTime = Number.isFinite(serverLogoutMs) ? serverLogoutMs : isoLogoutMs;
+            if (logoutTime) {
               const sessionStartedStr = localStorage.getItem(SESSION_STARTED_KEY);
               const sessionStarted = sessionStartedStr ? parseInt(sessionStartedStr, 10) : 0;
-              // Purge if remote logout occurred after this device's session started
-              if (sessionStarted && logoutTime > sessionStarted + 2000) {
+              // Purge only if remote logout genuinely occurred after this device's session started
+              if (sessionStarted && logoutTime > sessionStarted + 5000) {
                 purgeStaleSession();
               }
             }
@@ -264,12 +307,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         setUser(userData);
+        writeCachedUser(userData);
         setExplicitLogin(true);
         try {
           sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
           localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-          if (!localStorage.getItem(SESSION_STARTED_KEY)) {
-            localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
+          const lastSignInMs = firebaseUser.metadata?.lastSignInTime
+            ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
+            : 0;
+          const existingStarted = parseInt(localStorage.getItem(SESSION_STARTED_KEY) || "0", 10);
+          if (!existingStarted || (Number.isFinite(lastSignInMs) && lastSignInMs > existingStarted)) {
+            localStorage.setItem(
+              SESSION_STARTED_KEY,
+              String(Number.isFinite(lastSignInMs) && lastSignInMs > 0 ? lastSignInMs : Date.now())
+            );
           }
         } catch (e) { }
 
@@ -293,7 +344,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
         setAuthReady(true);
       } else {
-        // If Firebase auth is null, check backend cookie session only if standalone or explicit in session
+        // If Firebase auth is null, check backend cookie session if standalone or explicitly logged in
         if (isStandalone || hasExplicitLogin) {
           try {
             const res = await fetch("/api/auth/me");
@@ -301,33 +352,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const data = await res.json();
               if (data.loggedIn && data.user) {
                 setUser(data.user);
+                writeCachedUser(data.user);
                 setExplicitLogin(true);
                 try {
                   sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-                  if (isStandalone) {
-                    localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
+                  localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
+                  if (!localStorage.getItem(SESSION_STARTED_KEY)) {
+                    localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
                   }
                 } catch (e) { }
               } else {
+                writeCachedUser(null);
                 setUser(null);
                 setExplicitLogin(false);
                 try {
                   localStorage.removeItem(EXPLICIT_LOGIN_KEY);
                   sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
+                  localStorage.removeItem(SESSION_STARTED_KEY);
                 } catch (e) { }
               }
-            } else {
-              setUser(null);
-              setExplicitLogin(false);
             }
+            // If res.ok is false (e.g. 500/502/503), preserve existing/cached session instead of logging out
           } catch (e) {
-            setUser(null);
-            setExplicitLogin(false);
+            // Network/offline error: preserve existing/cached session instead of logging out
           } finally {
             setLoading(false);
             setAuthReady(true);
           }
         } else {
+          writeCachedUser(null);
           setUser(null);
           setExplicitLogin(false);
           setLoading(false);

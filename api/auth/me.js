@@ -1,6 +1,10 @@
-import { getSessionFromReq } from "../_utils/auth.js";
+import { getSessionFromReq, signToken, createSessionCookie } from "../_utils/auth.js";
+
+const SLIDING_RENEWAL_THRESHOLD_SECONDS = 60 * 60 * 24 * 29; // Renew if < 29 days left
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store, private");
+
   if (req.method !== "GET") {
     res.setHeader("Allow", ["GET"]);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
@@ -10,6 +14,22 @@ export default async function handler(req, res) {
 
   if (!decoded) {
     return res.status(200).json({ loggedIn: false });
+  }
+
+  // Sliding session renewal so active users stay signed in beyond 30 days
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (decoded.exp && decoded.exp - nowSeconds < SLIDING_RENEWAL_THRESHOLD_SECONDS) {
+    const refreshedToken = signToken(
+      {
+        id: decoded.id,
+        email: decoded.email,
+        name: decoded.name,
+        avatar: decoded.avatar,
+      },
+      "30d",
+      req
+    );
+    res.setHeader("Set-Cookie", createSessionCookie(refreshedToken));
   }
 
   return res.status(200).json({

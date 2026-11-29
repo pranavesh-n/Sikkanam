@@ -1,6 +1,8 @@
 import { createClearSessionCookie, verifyRequestOrigin } from "../_utils/auth.js";
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store, private");
+
   if (req.method !== "POST") {
     res.setHeader("Allow", ["POST"]);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
