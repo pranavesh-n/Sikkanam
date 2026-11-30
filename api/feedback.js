@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { connectToDatabase } from "./_utils/db.js";
 import { Feedback } from "./_utils/models.js";
-import { getSessionFromReq } from "./_utils/auth.js";
+import { getSessionFromReq, checkRateLimit } from "./_utils/auth.js";
 import { serverConfig } from "./_utils/config.js";
 
 /**
@@ -12,6 +12,7 @@ import { serverConfig } from "./_utils/config.js";
  * - Viewing (GET) and deleting (DELETE) feedback query history strictly requires an authenticated session.
  */
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store, private");
   try {
     await connectToDatabase();
 
@@ -36,6 +37,10 @@ export default async function handler(req, res) {
 
     // 2. POST: Store new feedback query in MongoDB
     if (req.method === "POST") {
+      if (!checkRateLimit(req, "feedback_post", 10, 60 * 1000)) {
+        return res.status(429).json({ error: "Too many feedback submissions. Please wait a minute." });
+      }
+
       const { type, message, appVersion, deviceInfo } = req.body || {};
 
       if (!message || typeof message !== "string" || !message.trim()) {

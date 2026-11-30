@@ -1,6 +1,7 @@
 
 import fs from "fs";
 import path from "path";
+import { validateSafeExternalUrl } from "./urlSafety.js";
 
 // Helper to reliably read environment variables from process.env or .env file
 function getEnv(key) {
@@ -30,6 +31,7 @@ function getEnv(key) {
 
 const groundCache = new Map();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6-Hour Cache
+const MAX_CACHE_ENTRIES = 500;
 
 // 1. Verified Live Tamil Nadu Ground Truth Benchmarks (2025/2026 verified tariffs)
 export const VERIFIED_GROUND_TRUTH = {
@@ -272,10 +274,10 @@ export const VERIFIED_GROUND_TRUTH = {
  * Extracts real-time travel facts, room tariffs, and bus fares directly from web searches
  */
 async function scrapeLiveWebSearch(query) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 1800);
   try {
-    const encoded = encodeURIComponent(query);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1800);
+    const encoded = encodeURIComponent(String(query || "").slice(0, 200));
 
     const response = await fetch(`https://html.duckduckgo.com/html/?q=${encoded}`, {
       headers: {
@@ -283,10 +285,10 @@ async function scrapeLiveWebSearch(query) {
         "Accept": "text/html,application/xhtml+xml",
         "Accept-Language": "en-US,en;q=0.9",
       },
+      redirect: "error",
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
     if (!response.ok) return null;
 
     const html = await response.text();
@@ -305,23 +307,8 @@ async function scrapeLiveWebSearch(query) {
   } catch (err) {
     // Graceful fallback to verified benchmarks
     return null;
-  }
-}
-
-function isAllowedEndpointUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === "https:") return true;
-    if (
-      parsed.protocol === "http:" &&
-      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
-      process.env.NODE_ENV !== "production"
-    ) {
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -332,13 +319,13 @@ async function queryScrapeGraphDirectApi(destinationName) {
   const apiKey = getEnv("SCRAPEGRAPH_API_KEY");
   if (!apiKey || apiKey.includes("YOUR_")) return null;
 
-  const apiUrl = getEnv("SCRAPEGRAPH_API_URL") || "https://v2-api.scrapegraphai.com/api/search";
-  if (!isAllowedEndpointUrl(apiUrl)) return null;
+  const rawApiUrl = getEnv("SCRAPEGRAPH_API_URL") || "https://v2-api.scrapegraphai.com/api/search";
+  const apiUrl = await validateSafeExternalUrl(rawApiUrl, { allowLocalDevHttp: true });
+  if (!apiUrl) return null;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 2000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-
     const response = await fetch(apiUrl, {
       method: "POST",
       headers: {
@@ -347,6 +334,7 @@ async function queryScrapeGraphDirectApi(destinationName) {
         "x-api-key": apiKey,
         "Authorization": `Bearer ${apiKey}`
       },
+      redirect: "error",
       signal: controller.signal,
       body: JSON.stringify({
         query: `${destinationName} Tamil Nadu TTDC room tariffs TNSTC bus fares entry tickets`,
@@ -354,7 +342,6 @@ async function queryScrapeGraphDirectApi(destinationName) {
       })
     });
 
-    clearTimeout(timeoutId);
     if (!response.ok) return null;
 
     const data = await response.json();
@@ -364,6 +351,8 @@ async function queryScrapeGraphDirectApi(destinationName) {
     }
   } catch (err) {
     // Non-fatal fallback
+  } finally {
+    clearTimeout(timeoutId);
   }
   return null;
 }
@@ -372,15 +361,15 @@ async function queryScrapeGraphDirectApi(destinationName) {
  * Query ScrapeGraph AI MCP Server via JSON-RPC protocol
  */
 async function queryScrapeGraphMcp(destinationName, prompt) {
-  const mcpUrl = getEnv("SCRAPEGRAPH_MCP_URL");
+  const rawMcpUrl = getEnv("SCRAPEGRAPH_MCP_URL");
   const token = getEnv("SCRAPEGRAPH_API_KEY") || getEnv("MCPMARKET_TOKEN");
 
-  if (!mcpUrl || !isAllowedEndpointUrl(mcpUrl)) return null;
+  const mcpUrl = await validateSafeExternalUrl(rawMcpUrl, { allowLocalDevHttp: true });
+  if (!mcpUrl) return null;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 2000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-
     const rpcPayload = {
       jsonrpc: "2.0",
       id: Date.now(),
@@ -406,11 +395,11 @@ async function queryScrapeGraphMcp(destinationName, prompt) {
     const response = await fetch(mcpUrl, {
       method: "POST",
       headers,
+      redirect: "error",
       signal: controller.signal,
       body: JSON.stringify(rpcPayload)
     });
 
-    clearTimeout(timeoutId);
     if (!response.ok) return null;
 
     const json = await response.json();
@@ -420,6 +409,8 @@ async function queryScrapeGraphMcp(destinationName, prompt) {
     }
   } catch (err) {
     console.warn(`[ScrapeGraph MCP] Call failed: ${err.message}`);
+  } finally {
+    clearTimeout(timeoutId);
   }
   return null;
 }
@@ -429,8 +420,10 @@ async function queryScrapeGraphMcp(destinationName, prompt) {
  * Uses Instant Verified Ground Truth + Rapid Web Search (Non-blocking)
  */
 export async function queryScrapeGraphLiveIntelligence(destinationName, userQuery = "") {
-  if (!destinationName) return null;
-  const cleanName = destinationName.trim().toLowerCase();
+  if (!destinationName || typeof destinationName !== "string") return null;
+  const safeDestName = destinationName.trim().slice(0, 150);
+  if (!safeDestName) return null;
+  const cleanName = safeDestName.toLowerCase();
 
   // Check in-memory cache
   if (groundCache.has(cleanName)) {
@@ -471,9 +464,10 @@ export async function queryScrapeGraphLiveIntelligence(destinationName, userQuer
             "Content-Type": "application/json",
             "Authorization": `Bearer ${firecrawlKey}`,
           },
+          redirect: "error",
           signal: AbortSignal.timeout(5000),
           body: JSON.stringify({
-            query: `${destinationName} Tamil Nadu TTDC room tariffs TNSTC bus fares entry tickets 2026`,
+            query: `${safeDestName} Tamil Nadu TTDC room tariffs TNSTC bus fares entry tickets 2026`,
             limit: 3,
           }),
         })
@@ -487,7 +481,7 @@ export async function queryScrapeGraphLiveIntelligence(destinationName, userQuer
                 .filter((s) => s.length > 15);
               if (snippets.length > 0) {
                 webSearchResult = {
-                  query: destinationName,
+                  query: safeDestName,
                   snippets,
                   source: "Firecrawl Real-Time Web Intelligence",
                 };
@@ -501,21 +495,21 @@ export async function queryScrapeGraphLiveIntelligence(destinationName, userQuer
     // Secondary: Direct ScrapeGraph AI v2 API if API key is available
     if (apiKey && !apiKey.includes("YOUR_")) {
       fetchPromises.push(
-        queryScrapeGraphDirectApi(destinationName).then(r => { mcpResult = r; }).catch(() => {})
+        queryScrapeGraphDirectApi(safeDestName).then(r => { mcpResult = r; }).catch(() => {})
       );
     }
 
     // Secondary: MCP URL endpoint if explicitly configured
     if (mcpUrl && mcpUrl !== "" && !mcpUrl.includes("mcpmarket.com")) {
       fetchPromises.push(
-        queryScrapeGraphMcp(destinationName, userQuery).then(r => { if (!mcpResult) mcpResult = r; }).catch(() => {})
+        queryScrapeGraphMcp(safeDestName, userQuery).then(r => { if (!mcpResult) mcpResult = r; }).catch(() => {})
       );
     }
 
     // Fallback: live web search if no benchmark and no API results
     if (!benchmark) {
       fetchPromises.push(
-        scrapeLiveWebSearch(`${destinationName} Tamil Nadu TTDC Hotel room tariff TNSTC bus fare`)
+        scrapeLiveWebSearch(`${safeDestName} Tamil Nadu TTDC Hotel room tariff TNSTC bus fare`)
           .then(r => { webSearchResult = r; })
           .catch(() => {})
       );
@@ -532,7 +526,7 @@ export async function queryScrapeGraphLiveIntelligence(destinationName, userQuer
   }
 
   const result = {
-    destination: destinationName,
+    destination: safeDestName,
     mcpResult,
     liveScrape: liveScrapeResult,
     webSearch: webSearchResult,
@@ -540,6 +534,10 @@ export async function queryScrapeGraphLiveIntelligence(destinationName, userQuer
     retrievedAt: new Date().toISOString(),
   };
 
+  if (groundCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = groundCache.keys().next().value;
+    if (oldestKey !== undefined) groundCache.delete(oldestKey);
+  }
   groundCache.set(cleanName, { data: result, timestamp: Date.now() });
   return result;
 }

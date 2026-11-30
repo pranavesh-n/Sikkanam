@@ -111,6 +111,39 @@ describe("Security Controls", () => {
       "http://localhost:5173"
     );
     expect(getAllowedCorsOrigin!({ headers: { origin: "https://evil.example" } })).toBeFalsy();
+    expect(getAllowedCorsOrigin!({ headers: { origin: "https://evil-attacker.vercel.app" } })).toBeFalsy();
+  });
+
+  it("rejects CSRF port mismatch on localhost", () => {
+    const req = {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:9999",
+      },
+    };
+    expect(auth.verifyRequestOrigin(req)).toBe(false);
+  });
+
+  it("sanitizes avatar URLs to https-only", () => {
+    expect(auth.sanitizeAvatarUrl("https://lh3.googleusercontent.com/a/photo")).toBe(
+      "https://lh3.googleusercontent.com/a/photo"
+    );
+    expect(auth.sanitizeAvatarUrl("javascript:alert(1)")).toBe("");
+    expect(auth.sanitizeAvatarUrl("data:text/html,<script>alert(1)</script>")).toBe("");
+  });
+
+  it("hashes PINs with salted PBKDF2 and verifies both PBKDF2 and legacy SHA-256", async () => {
+    const { hashPin, verifyPinHash } = await import("../lib/passcode");
+    const h1 = await hashPin("1234");
+    const h2 = await hashPin("1234");
+    expect(h1.startsWith("pbkdf2$100000$")).toBe(true);
+    expect(h1).not.toBe(h2);
+    expect(await verifyPinHash("1234", h1)).toBe(true);
+    expect(await verifyPinHash("9999", h1)).toBe(false);
+    // Legacy SHA-256 of "1234"
+    const legacyHash = "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
+    expect(await verifyPinHash("1234", legacyHash)).toBe(true);
   });
 
   it("rejects an unsigned forged JWT (alg: none) in api/auth/login.js with 401", async () => {

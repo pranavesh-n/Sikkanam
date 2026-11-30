@@ -90,7 +90,7 @@ const SavedTrips = () => {
   const handleUpdateName = async (id: string) => {
     if (!editName.trim()) return;
     try {
-      const res = await fetch(`/api/trips?id=${id}`, {
+      const res = await fetch(`/api/trips?id=${encodeURIComponent(id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: editName }),
@@ -117,7 +117,7 @@ const SavedTrips = () => {
   const handleDeleteTrip = async (id: string) => {
     if (!confirm("Are you sure you want to delete this saved trip?")) return;
     try {
-      const res = await fetch(`/api/trips?id=${id}`, {
+      const res = await fetch(`/api/trips?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       if (res.ok) {

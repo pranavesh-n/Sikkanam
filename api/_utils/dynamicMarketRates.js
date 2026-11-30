@@ -70,7 +70,10 @@ export function getDynamicHotelRates(category = "standard", destCategory = "city
 }
 
 export function getDynamicTransportCost(distanceKm = 100, style = "standard", travellers = 1) {
-  const dist = Math.max(15, distanceKm);
+  const parsedDist = Number(distanceKm);
+  const dist = Math.max(15, Math.min(5000, Number.isFinite(parsedDist) ? parsedDist : 100));
+  const parsedTravellers = Number(travellers);
+  const pax = Math.max(1, Math.min(50, Math.round(Number.isFinite(parsedTravellers) ? parsedTravellers : 1)));
   let perKm = TARIFF_CONFIG.transport.busExpressPerKm;
 
   if (style === "budget") {
@@ -80,7 +83,7 @@ export function getDynamicTransportCost(distanceKm = 100, style = "standard", tr
   }
 
   const singleTrip = Math.max(45, Math.round(dist * perKm));
-  const roundTrip = singleTrip * 2 * travellers;
+  const roundTrip = singleTrip * 2 * pax;
   const min = Math.round(roundTrip * 0.9);
   const max = Math.round(roundTrip * 1.25);
 

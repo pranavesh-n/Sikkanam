@@ -94,7 +94,7 @@ const DestinationDetail = () => {
 
     try {
       if (isWishlisted) {
-        const res = await fetch(`/api/wishlist?destinationId=${dest.id}`, {
+        const res = await fetch(`/api/wishlist?destinationId=${encodeURIComponent(dest.id)}`, {
           method: "DELETE",
         });
         if (res.ok) {

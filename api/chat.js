@@ -3,6 +3,7 @@ import path from "path";
 import { queryLiveTravelIntelligence, formatGroundedContext } from "./_utils/firecrawlGrounding.js";
 import { queryScrapeGraphLiveIntelligence, formatScrapeGraphGroundedContext } from "./_utils/scrapegraphGrounding.js";
 import { serverConfig } from "./_utils/config.js";
+import { getAllowedCorsOrigin, checkRateLimit } from "./_utils/auth.js";
 import {
   TARIFF_CONFIG,
   getSeasonalMultiplier,
@@ -44,28 +45,6 @@ function getTourismAssets() {
     return [];
   }
   return cachedTourismAssets;
-}
-
-function getAllowedCorsOrigin(req) {
-  const origin = req.headers?.origin || req.headers?.Origin;
-  if (!origin) return null;
-  try {
-    const url = new URL(origin);
-    const host = url.hostname.toLowerCase();
-    const reqHost = (req.headers?.host || "").split(":")[0].toLowerCase();
-    if (
-      host === "sikkanam.vercel.app" ||
-      host.endsWith(".vercel.app") ||
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      (reqHost && host === reqHost)
-    ) {
-      return origin;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 function getFromCache(key) {
@@ -680,31 +659,6 @@ function generateLocalFallbackResponse(intent, params, destinations, tourismAsse
     `Please ask me anything related to travel, destinations, itineraries, budgets, hotels, or transport routes in Tamil Nadu. I'll be glad to help!`;
 }
 
-// Simple in-memory sliding window rate limiter
-const ipRateLimits = new Map();
-const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 30;
-
-const MAX_RATE_LIMIT_ENTRIES = 5000;
-
-function checkRateLimit(ip) {
-  const now = Date.now();
-  if (!ipRateLimits.has(ip) && ipRateLimits.size >= MAX_RATE_LIMIT_ENTRIES) {
-    const oldestIp = ipRateLimits.keys().next().value;
-    if (oldestIp !== undefined) ipRateLimits.delete(oldestIp);
-  }
-  const entry = ipRateLimits.get(ip) || { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
-  if (now > entry.resetAt) {
-    entry.count = 1;
-    entry.resetAt = now + RATE_LIMIT_WINDOW_MS;
-    ipRateLimits.set(ip, entry);
-    return true;
-  }
-  entry.count++;
-  ipRateLimits.set(ip, entry);
-  return entry.count <= MAX_REQUESTS_PER_WINDOW;
-}
-
 // Attack pattern detection (Jailbreak, Prompt Injection, DAN mode, Roleplay, Prompt Extraction)
 const ATTACK_PATTERNS = [
   /\bignore\s+(all\s+)?(previous|prior|above)\s+(instructions|directives|prompts|rules)\b/i,
@@ -1029,10 +983,7 @@ export default async function handler(req, res) {
   }
 
   // Apply IP-based Rate Limiting
-  const rawForwarded = req.headers["x-forwarded-for"];
-  const firstForwarded = typeof rawForwarded === "string" ? rawForwarded.split(",")[0].trim() : "";
-  const clientIp = firstForwarded || req.socket?.remoteAddress || "global_client";
-  if (!checkRateLimit(clientIp)) {
+  if (!checkRateLimit(req, "chat_post", 30, 60 * 1000)) {
     return res.status(429).json({
       reply: "You're sending messages too fast. Please wait a moment before sending another message.",
     });
@@ -1371,11 +1322,12 @@ ${firecrawlReport}
           };
 
           const response = await fetch(
-            `${serverConfig.geminiApiUrl}/${geminiModel}:generateContent?key=${GEMINI_API_KEY}`,
+            `${serverConfig.geminiApiUrl}/${geminiModel}:generateContent`,
             {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
+                "x-goog-api-key": GEMINI_API_KEY,
               },
               signal: controller.signal,
               body: JSON.stringify(requestBody),

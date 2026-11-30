@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { hashPin } from "@/lib/passcode";
+import { hashPin, verifyPinHash } from "@/lib/passcode";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { auth, db } from "@/lib/firebase";
@@ -290,8 +290,8 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const savedHash = localStorage.getItem(LOCAL_STORAGE_PIN);
     if (!savedHash) return false;
 
-    const inputHash = await hashPin(pin);
-    if (inputHash === savedHash) {
+    const isMatch = await verifyPinHash(pin, savedHash);
+    if (isMatch) {
       setIsLocked(false);
       setFailedAttempts(0);
       setLockedUntil(0);

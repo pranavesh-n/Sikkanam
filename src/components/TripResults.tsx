@@ -401,7 +401,7 @@ const TripResults = forwardRef<HTMLDivElement, TripResultsProps>(({ plan, onSele
     setWishlistLoading(true);
     try {
       if (isWishlisted) {
-        const res = await fetch(`/api/wishlist?destinationId=${destId}`, {
+        const res = await fetch(`/api/wishlist?destinationId=${encodeURIComponent(destId)}`, {
           method: "DELETE",
         });
         if (res.ok) {
@@ -491,7 +491,7 @@ const TripResults = forwardRef<HTMLDivElement, TripResultsProps>(({ plan, onSele
   const handleOpenMaps = () => {
     if (!plan.destination) return;
     const destination = plan.destination.id;
-    window.open(`/maps?destination=${destination}`, "_blank", "noopener,noreferrer");
+    window.open(`/maps?destination=${encodeURIComponent(destination)}`, "_blank", "noopener,noreferrer");
   };
 
   const getTrainSearchUrl = () => {

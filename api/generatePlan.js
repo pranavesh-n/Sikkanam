@@ -5,6 +5,7 @@ import { calculateTravelCostIntelligence } from "../src/lib/intelligenceEngine.t
 import { queryScrapeGraphLiveIntelligence, formatScrapeGraphGroundedContext } from "./_utils/scrapegraphGrounding.js";
 import { queryLiveTravelIntelligence, formatGroundedContext } from "./_utils/firecrawlGrounding.js";
 import { serverConfig } from "./_utils/config.js";
+import { getAllowedCorsOrigin, checkRateLimit } from "./_utils/auth.js";
 import { TARIFF_CONFIG, getDynamicHotelRates, getSeasonalMultiplier } from "./_utils/dynamicMarketRates.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -52,28 +53,6 @@ function loadDestinations() {
     };
   });
   return cachedDestinations;
-}
-
-function getAllowedCorsOrigin(req) {
-  const origin = req.headers?.origin || req.headers?.Origin;
-  if (!origin) return null;
-  try {
-    const url = new URL(origin);
-    const host = url.hostname.toLowerCase();
-    const reqHost = (req.headers?.host || "").split(":")[0].toLowerCase();
-    if (
-      host === "sikkanam.vercel.app" ||
-      host.endsWith(".vercel.app") ||
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      (reqHost && host === reqHost)
-    ) {
-      return origin;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 const HOTEL_RANGES = {
@@ -1084,9 +1063,13 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  if (!checkRateLimit(req, "generate_plan", 20, 60 * 1000)) {
+    return res.status(429).json({ error: "Too many plan requests. Please wait a moment." });
+  }
+
   try {
     const rawInput = req.body;
-    if (!rawInput || typeof rawInput !== "object") {
+    if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
       return res.status(400).json({ error: "Invalid request payload" });
     }
 
@@ -1097,8 +1080,20 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Invalid numeric trip parameters" });
     }
 
+    const ALLOWED_STYLES = new Set(["budget", "standard", "comfort"]);
+    const ALLOWED_TRAVELLER_TYPES = new Set(["solo", "couple", "family", "friends", "seniors"]);
+    const style = typeof rawInput.style === "string" && ALLOWED_STYLES.has(rawInput.style.toLowerCase())
+      ? rawInput.style.toLowerCase()
+      : "standard";
+    const travellerType = typeof rawInput.travellerType === "string" && ALLOWED_TRAVELLER_TYPES.has(rawInput.travellerType.toLowerCase())
+      ? rawInput.travellerType.toLowerCase()
+      : "solo";
+
     const input = {
-      ...rawInput,
+      source: typeof rawInput.source === "string" ? rawInput.source.trim().slice(0, 80) : "",
+      destination: typeof rawInput.destination === "string" ? rawInput.destination.trim().slice(0, 80) : "",
+      style,
+      travellerType,
       days: Math.min(30, Math.max(1, Math.round(parsedDays))),
       budget: Math.min(10000000, Math.max(0, parsedBudget)),
       travellers: Math.min(50, Math.max(1, Math.round(parsedTravellers))),
@@ -1391,10 +1386,13 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
           const timeoutId = setTimeout(() => controller.abort(), 3500);
           
           const response = await fetch(
-            `${serverConfig.geminiApiUrl}/${geminiModel}:generateContent?key=${GEMINI_API_KEY}`,
+            `${serverConfig.geminiApiUrl}/${geminiModel}:generateContent`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": GEMINI_API_KEY,
+              },
               signal: controller.signal,
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: prompt }] },

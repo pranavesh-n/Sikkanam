@@ -1,4 +1,4 @@
-import { signToken, createSessionCookie, verifyRequestOrigin } from "../_utils/auth.js";
+import { signToken, createSessionCookie, verifyRequestOrigin, checkRateLimit, sanitizeAvatarUrl } from "../_utils/auth.js";
 import jwt from "jsonwebtoken";
 
 /**
@@ -20,13 +20,17 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: "Forbidden: CSRF check failed." });
   }
 
+  if (!checkRateLimit(req, "auth_login", 20, 60 * 1000)) {
+    return res.status(429).json({ error: "Too many login attempts. Please try again shortly." });
+  }
+
   const { idToken, uid: fallbackUid, email: fallbackEmail, name: fallbackName, avatar: fallbackAvatar } = req.body || {};
 
   try {
     let verifiedUid = "";
     let verifiedEmail = "";
-    let verifiedName = fallbackName || "";
-    let verifiedAvatar = fallbackAvatar || "";
+    let verifiedName = typeof fallbackName === "string" ? fallbackName.trim().slice(0, 100) : "";
+    let verifiedAvatar = sanitizeAvatarUrl(fallbackAvatar);
 
     if (idToken) {
       let tokenPayload = null;
@@ -102,8 +106,11 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: "Unauthorized: Invalid or expired Google authentication." });
       }
       verifiedEmail = tokenPayload.email.toLowerCase();
-      verifiedName = tokenPayload.name || fallbackName || verifiedEmail.split("@")[0];
-      verifiedAvatar = tokenPayload.picture || fallbackAvatar || "";
+      verifiedName =
+        (typeof tokenPayload.name === "string" && tokenPayload.name.trim().slice(0, 100)) ||
+        verifiedName ||
+        verifiedEmail.split("@")[0];
+      verifiedAvatar = sanitizeAvatarUrl(tokenPayload.picture) || verifiedAvatar;
     } else {
       // Dev/test-only fallback bypass (never active in production or preview)
       const isVercelHosted =
@@ -111,11 +118,11 @@ export default async function handler(req, res) {
       if (isVercelHosted || (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test")) {
         return res.status(401).json({ error: "Unauthorized: Google cryptographic ID token required." });
       }
-      if (!fallbackUid || !fallbackEmail) {
+      if (typeof fallbackUid !== "string" || !fallbackUid.trim() || typeof fallbackEmail !== "string" || !fallbackEmail.trim()) {
         return res.status(400).json({ error: "Missing login credentials." });
       }
-      verifiedUid = fallbackUid;
-      verifiedEmail = fallbackEmail.toLowerCase();
+      verifiedUid = fallbackUid.trim();
+      verifiedEmail = fallbackEmail.trim().toLowerCase();
     }
 
     // Generate anti-hijacking JWT payload strictly for the verified identity

@@ -13,13 +13,21 @@ function getCorsHeaders(req: Request): Record<string, string> {
   };
   const origin = req.headers.get("origin");
   if (origin) {
+    const extraOrigins = (Deno.env.get("ALLOWED_ORIGINS") || "")
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean);
+    if (extraOrigins.includes(origin)) {
+      headers["Access-Control-Allow-Origin"] = origin;
+      headers["Vary"] = "Origin";
+      return headers;
+    }
     try {
-      const host = new URL(origin).hostname.toLowerCase();
+      const parsed = new URL(origin);
+      const host = parsed.hostname.toLowerCase();
       if (
-        host === "sikkanam.vercel.app" ||
-        host.endsWith(".vercel.app") ||
-        host === "localhost" ||
-        host === "127.0.0.1"
+        (parsed.protocol === "https:" && host === "sikkanam.vercel.app") ||
+        (parsed.protocol === "http:" && (host === "localhost" || host === "127.0.0.1"))
       ) {
         headers["Access-Control-Allow-Origin"] = origin;
         headers["Vary"] = "Origin";
@@ -184,11 +192,14 @@ function extractReply(payload: any) {
 }
 
 async function callGemini(model: string, contents: Array<{ role: string; parts: Array<{ text: string }> }>, apiKey: string) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
   return fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     signal: AbortSignal.timeout(18000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },

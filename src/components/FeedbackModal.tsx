@@ -99,7 +99,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
 
     setDeletingId(feedbackId);
     try {
-      const res = await fetch(`/api/feedback?id=${feedbackId}`, {
+      const res = await fetch(`/api/feedback?id=${encodeURIComponent(feedbackId)}`, {
         method: "DELETE",
       });
 

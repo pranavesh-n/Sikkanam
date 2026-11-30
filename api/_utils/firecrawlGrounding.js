@@ -1,34 +1,10 @@
-import fs from "fs";
-import path from "path";
 import { serverConfig, getEnv } from "./config.js";
 import { VERIFIED_GROUND_TRUTH } from "./scrapegraphGrounding.js";
+import { validateSafeExternalUrl } from "./urlSafety.js";
 
 const firecrawlCache = new Map();
 const CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
-
-function isSafePublicHttpUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "::1" ||
-      host === "[::1]" ||
-      host === "0.0.0.0" ||
-      host.startsWith("169.254.") ||
-      host.startsWith("10.") ||
-      host.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
+const MAX_CACHE_ENTRIES = 500;
 
 /**
  * Searches the web in real-time using Firecrawl v1 Search API
@@ -37,14 +13,14 @@ function isSafePublicHttpUrl(rawUrl) {
 export async function queryFirecrawlLive(query, destination = "") {
   const apiKey = getEnv("FIRECRAWL_API_KEY") || serverConfig.firecrawlApiKey || "";
   const rawBaseUrl = getEnv("FIRECRAWL_API_URL") || serverConfig.firecrawlApiUrl || "https://api.firecrawl.dev";
-  const baseUrl = isSafePublicHttpUrl(rawBaseUrl) ? rawBaseUrl.replace(/\/+$/, "") : "https://api.firecrawl.dev";
+  const baseUrl = (await validateSafeExternalUrl(rawBaseUrl)) || "https://api.firecrawl.dev";
 
   if (!apiKey || apiKey.includes("YOUR_")) {
     return null;
   }
 
-  const cleanDest = (destination || "").trim();
-  const cleanQuery = (query || "").trim();
+  const cleanDest = (typeof destination === "string" ? destination : "").trim().slice(0, 150);
+  const cleanQuery = (typeof query === "string" ? query : "").trim().slice(0, 200);
   const searchQuery = cleanDest
     ? `${cleanDest} Tamil Nadu TTDC room tariffs TNSTC bus fares entry tickets 2026`
     : `${cleanQuery} Tamil Nadu travel fares tariffs 2026`;
@@ -57,24 +33,23 @@ export async function queryFirecrawlLive(query, destination = "") {
     }
   }
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3800); // 3.8s budget for reliable live search
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3800); // 3.8s budget for reliable live search
 
+  try {
     const res = await fetch(`${baseUrl}/v1/search`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${apiKey}`,
       },
+      redirect: "error",
       signal: controller.signal,
       body: JSON.stringify({
         query: searchQuery,
         limit: 3,
       }),
     });
-
-    clearTimeout(timeoutId);
 
     if (!res.ok) {
       console.warn(`[Firecrawl] HTTP ${res.status} for "${searchQuery}"`);
@@ -102,6 +77,10 @@ export async function queryFirecrawlLive(query, destination = "") {
       retrievedAt: new Date().toISOString(),
     };
 
+    if (firecrawlCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = firecrawlCache.keys().next().value;
+      if (oldestKey !== undefined) firecrawlCache.delete(oldestKey);
+    }
     firecrawlCache.set(cacheKey, { data: result, timestamp: Date.now() });
     console.log(`[Firecrawl] ✅ Real-time web intelligence retrieved for: ${cleanDest || searchQuery}`);
     return result;
@@ -109,6 +88,8 @@ export async function queryFirecrawlLive(query, destination = "") {
     // Non-fatal graceful degradation to verified ground benchmarks
     console.warn(`[Firecrawl] Search skipped (${err.message})`);
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
