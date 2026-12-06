@@ -261,7 +261,7 @@ export const WeatherWidget = ({
                 {activeLocationName} Weather
               </h3>
               <p className="text-[10px] sm:text-[11px] text-muted-foreground font-medium truncate">
-                Open-Meteo User Choice & ECMWF Model Feed
+                Weather by Open-Meteo
               </p>
             </div>
           </div>
@@ -547,8 +547,8 @@ export const WeatherWidget = ({
             className="hover:underline text-primary font-semibold"
           >
             Open-Meteo
-          </a>{" "}
-          (User Choice & ECMWF Forecast Model).
+          </a>
+          .
         </p>
       </div>
 
