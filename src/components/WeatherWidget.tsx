@@ -301,7 +301,7 @@ export const WeatherWidget = ({
         <div className="mb-3.5">
           <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground uppercase tracking-wider mb-1.5 px-0.5">
             <span className="flex items-center gap-1">
-              <CalendarIcon className="w-3 h-3 text-primary" /> Select Trip Start Date (User Choice)
+              <CalendarIcon className="w-3 h-3 text-primary" /> Select Trip Day
             </span>
             {customStartDate !== todayISO && (
               <button
@@ -321,11 +321,10 @@ export const WeatherWidget = ({
                 <button
                   key={idx}
                   onClick={() => handleSelectDateString(day.date)}
-                  className={`px-3 py-2 rounded-xl text-center transition-all shrink-0 flex flex-col items-center justify-center min-w-[70px] ${
-                    isSelected
+                  className={`px-3 py-2 rounded-xl text-center transition-all shrink-0 flex flex-col items-center justify-center min-w-[70px] ${isSelected
                       ? "bg-primary text-primary-foreground border-2 border-primary shadow-xs scale-105 font-bold"
                       : "bg-card border border-border/70 text-muted-foreground hover:bg-accent/60"
-                  }`}
+                    }`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider block leading-tight">
                     {idx === 0 ? "Today" : idx === 1 ? "Tomorrow" : day.weekdayShort}
@@ -351,16 +350,14 @@ export const WeatherWidget = ({
               <button
                 key={offsetIdx}
                 onClick={() => setActiveOffsetInWindow(offsetIdx)}
-                className={`p-3 rounded-xl text-center transition-all duration-200 flex flex-col items-center justify-center ${
-                  isActive
+                className={`p-3 rounded-xl text-center transition-all duration-200 flex flex-col items-center justify-center ${isActive
                     ? "border-2 border-orange-400 bg-orange-50/50 dark:bg-amber-950/20 shadow-xs scale-[1.02]"
                     : "border border-border/80 bg-card hover:bg-accent/40 active:scale-95"
-                }`}
+                  }`}
               >
                 <span
-                  className={`text-[11px] font-bold tracking-wider uppercase mb-0.5 ${
-                    isActive ? "text-orange-600 dark:text-orange-400" : "text-muted-foreground"
-                  }`}
+                  className={`text-[11px] font-bold tracking-wider uppercase mb-0.5 ${isActive ? "text-orange-600 dark:text-orange-400" : "text-muted-foreground"
+                    }`}
                 >
                   {day.dayLabel}
                 </span>
@@ -427,8 +424,8 @@ export const WeatherWidget = ({
                 {selectedDay.peakRainProb >= 50
                   ? "Rain expected"
                   : selectedDay.peakRainProb > 0
-                  ? "Slight Chance of Rain"
-                  : "Dry Conditions"}
+                    ? "Slight Chance of Rain"
+                    : "Dry Conditions"}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5 font-medium">
                 Expected: {selectedDay.precipSum} mm
@@ -643,11 +640,10 @@ export const WeatherWidget = ({
             <div className="flex items-center gap-2 flex-wrap pt-1">
               <button
                 onClick={() => handleSelectDateString(todayISO)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  customStartDate === todayISO
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${customStartDate === todayISO
                     ? "bg-primary text-primary-foreground"
                     : "bg-muted text-muted-foreground hover:bg-accent"
-                }`}
+                  }`}
               >
                 Today (3 Days)
               </button>
@@ -665,11 +661,10 @@ export const WeatherWidget = ({
 
               <button
                 onClick={() => handleSelectDateString(getNextWeekendISO())}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  customStartDate === getNextWeekendISO()
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${customStartDate === getNextWeekendISO()
                     ? "bg-primary text-primary-foreground"
                     : "bg-muted text-muted-foreground hover:bg-accent"
-                }`}
+                  }`}
               >
                 Next Weekend
               </button>
@@ -687,11 +682,10 @@ export const WeatherWidget = ({
                     <button
                       key={idx}
                       onClick={() => handleSelectDateString(day.date)}
-                      className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center ${
-                        isSelected
+                      className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center ${isSelected
                           ? "bg-primary text-primary-foreground border-primary font-bold shadow-2xs scale-102"
                           : "bg-muted/30 hover:bg-accent border-border/60 text-foreground"
-                      }`}
+                        }`}
                     >
                       <span className="text-[10px] uppercase font-bold text-muted-foreground truncate w-full">
                         {idx === 0 ? "Today" : idx === 1 ? "Tomorrow" : day.weekdayShort}
@@ -762,11 +756,10 @@ export const WeatherWidget = ({
               </div>
               <button
                 onClick={handleResetToMainLocation}
-                className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all text-xs font-semibold ${
-                  activeLocationName === destinationName
+                className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all text-xs font-semibold ${activeLocationName === destinationName
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-muted/40 hover:bg-accent border-border/60 text-foreground"
-                }`}
+                  }`}
               >
                 <span>{destinationName} Center</span>
                 {activeLocationName === destinationName && <Check className="w-4 h-4" />}
@@ -786,11 +779,10 @@ export const WeatherWidget = ({
                       <button
                         key={idx}
                         onClick={() => handleSelectSubLocation(subLoc)}
-                        className={`p-2.5 rounded-xl border text-left transition-all text-xs font-semibold flex items-center justify-between ${
-                          isSelected
+                        className={`p-2.5 rounded-xl border text-left transition-all text-xs font-semibold flex items-center justify-between ${isSelected
                             ? "bg-primary text-primary-foreground border-primary"
                             : "bg-muted/30 hover:bg-accent border-border/60 text-foreground"
-                        }`}
+                          }`}
                       >
                         <span className="truncate">{subLoc.name}</span>
                         {isSelected && <Check className="w-3.5 h-3.5 shrink-0 ml-1" />}
