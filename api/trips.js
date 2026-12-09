@@ -49,12 +49,13 @@ function validateTripFields({ name, destination, duration, style, budget, itiner
   }
 
   if (requireAll || budget !== undefined) {
+    const isValidStr = typeof budget === "string" && budget.trim().length > 0 && budget.trim().length <= 100;
     const isValidNum = typeof budget === "number" && Number.isFinite(budget) && budget >= 0 && budget <= 100000000;
     const isValidObj = budget !== null && typeof budget === "object" && !Array.isArray(budget) && JSON.stringify(budget).length <= 10000;
-    if (!isValidNum && !isValidObj) {
+    if (!isValidStr && !isValidNum && !isValidObj) {
       return { error: "Invalid budget payload" };
     }
-    cleaned.budget = budget;
+    cleaned.budget = isValidStr ? budget.trim() : budget;
   }
 
   if (requireAll || itinerary !== undefined) {
