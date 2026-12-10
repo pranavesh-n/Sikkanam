@@ -1,0 +1,115 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - region "Notifications (F8)":
+      - list
+    - region "Notifications alt+T"
+    - generic [ref=f1e3]:
+      - banner [ref=f1e4]:
+        - generic [ref=f1e5]:
+          - generic [ref=f1e6]:
+            - link "Sikkanam Sikkanam · Tamil Nadu" [ref=f1e7] [cursor=pointer]:
+              - /url: /
+              - img "Sikkanam" [ref=f1e9]
+              - generic [ref=f1e10]: Sikkanam
+              - generic [ref=f1e11]: · Tamil Nadu
+            - navigation [ref=f1e12]:
+              - link "Home" [ref=f1e13] [cursor=pointer]:
+                - /url: /
+              - link "Explore" [ref=f1e14] [cursor=pointer]:
+                - /url: /explore
+              - link "Plan" [ref=f1e15] [cursor=pointer]:
+                - /url: /plan
+              - link "Book" [ref=f1e16] [cursor=pointer]:
+                - /url: /booking
+              - link "Profile" [ref=f1e17] [cursor=pointer]:
+                - /url: /profile
+              - link "Ask Sikkanam AI" [ref=f1e18] [cursor=pointer]:
+                - /url: /ai
+          - button "Sign in / Sign up" [ref=f1e23] [cursor=pointer]
+      - main [ref=f1e31]:
+        - generic [ref=f1e83]:
+          - generic [ref=f1e88]:
+            - paragraph [ref=f1e89]: Sikkanam AI
+            - paragraph [ref=f1e90]: Your Tamil Nadu travel companion
+          - generic [ref=f1e204]:
+            - paragraph [ref=f1e207]: 2-day Ooty trip under ₹5000
+            - generic [ref=f1e216]:
+              - generic [ref=f1e217]:
+                - generic [ref=f1e218]: 3-Day Ooty (Udhagamandalam) Budget Plan
+                - generic [ref=f1e220]: Verified offline baseline • ~₹5122 per person
+              - generic [ref=f1e221]:
+                - generic [ref=f1e222]: Offline Verified Mode
+                - paragraph [ref=f1e225]: Live AI providers are currently unreachable. Using Sikkanam verified local tariff benchmarks.
+              - generic [ref=f1e226]:
+                - generic [ref=f1e227]: hill
+                - generic [ref=f1e229]: 3 Days
+                - generic [ref=f1e231]: "Station: Mettupalayam"
+                - generic [ref=f1e233]: "Best: October, November, December"
+              - paragraph [ref=f1e239]: Queen of Hill Stations. UNESCO Nilgiri Mountain Railway. Tea estates and rose gardens. UNESCO Nilgiri Mountain Railway, rolling tea hills, and botanical wonderlands.
+              - generic [ref=f1e240]:
+                - generic [ref=f1e241]: INR (₹)
+                - img "Bar chart" [ref=f1e242]:
+                  - generic [ref=f1e244]:
+                    - generic [ref=f1e245]: "0"
+                    - generic [ref=f1e246]: "500"
+                    - generic [ref=f1e247]: 1.0K
+                    - generic [ref=f1e248]: 1.5K
+                    - generic [ref=f1e249]: 2.0K
+                    - generic [ref=f1e250]: 2.5K
+                  - generic [ref=f1e273]:
+                    - generic [ref=f1e274]: Transport
+                    - generic [ref=f1e276]: Stay
+                    - generic [ref=f1e278]: Food
+                    - generic [ref=f1e280]: Local Travel
+                    - generic [ref=f1e282]: Buffer
+                - generic [ref=f1e284]: Category
+                - generic [ref=f1e285]: Estimated Cost (₹)
+              - table [ref=f1e294]:
+                - rowgroup [ref=f1e295]:
+                  - row [ref=f1e296]:
+                    - columnheader "Category" [ref=f1e297]
+                    - columnheader "Cost (₹)" [ref=f1e300]
+                - rowgroup [ref=f1e303]:
+                  - row [ref=f1e304]:
+                    - cell "Inter-city Transit" [ref=f1e305]
+                    - cell "324" [ref=f1e306]
+                  - row [ref=f1e307]:
+                    - cell "Accommodation (2N)" [ref=f1e308]
+                    - cell "2622" [ref=f1e309]
+                  - row [ref=f1e310]:
+                    - cell "Food & Drinks (3D)" [ref=f1e311]
+                    - cell "960" [ref=f1e312]
+                  - row [ref=f1e313]:
+                    - cell "Local Buses/Autos" [ref=f1e314]
+                    - cell "750" [ref=f1e315]
+                  - row [ref=f1e316]:
+                    - cell "Emergency Buffer" [ref=f1e317]
+                    - cell "466" [ref=f1e318]
+                  - row [ref=f1e319]:
+                    - cell "Total Estimated" [ref=f1e320]
+                    - cell "5122" [ref=f1e321]
+              - generic [ref=f1e322]:
+                - tablist [ref=f1e324]:
+                  - tab "Day 1" [selected] [ref=f1e325] [cursor=pointer]
+                  - tab "Day 2" [ref=f1e328] [cursor=pointer]
+                  - tab "Day 3" [ref=f1e331] [cursor=pointer]
+                - tabpanel "Day 1" [ref=f1e334]:
+                  - paragraph [ref=f1e339]: "Morning: Local mess breakfast (~₹70) and visit Ooty Lake 🚣. Afternoon: South Indian thali (~₹140) and explore Botanical Garden 🌸. Evening: Sunset walk, budget dinner (~₹150), stay at TTDC/budget lodge (~₹1311/night)."
+              - generic [ref=f1e340]:
+                - button "Make It Cheaper" [ref=f1e341] [cursor=pointer]
+                - button "Add 1 More Day" [ref=f1e342] [cursor=pointer]
+          - generic [ref=f1e102]:
+            - textbox "Ask about a trip, budget, route…" [ref=f1e103]
+            - button "Send" [disabled] [ref=f1e104]
+  - generic:
+    - button "Open OpenUI Inspect" [ref=f1e109] [cursor=pointer]
+    - option "LLM-like" [selected]
+    - option "24 chars"
+    - option "Per line"
+    - option "Per char"
+    - option "0.25×"
+    - option "0.5×"
+    - option "1×" [selected]
+    - option "2×"
+    - option "4×"
+    - option "8×"

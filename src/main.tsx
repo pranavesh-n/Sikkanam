@@ -1,6 +1,11 @@
+if (typeof globalThis !== "undefined") {
+  (globalThis as Record<symbol, unknown>)[Symbol.for("openui.devtools.autoMount")] = true;
+}
+
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import "@openuidev/react-ui/styles/index.css";
 import 'leaflet/dist/leaflet.css';
 
 declare global {

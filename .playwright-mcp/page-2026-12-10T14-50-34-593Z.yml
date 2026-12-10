@@ -1,0 +1,225 @@
+- generic [ref=f3e1]:
+  - generic [ref=f3e2]:
+    - region "Notifications (F8)":
+      - list
+    - region "Notifications alt+T"
+    - generic [ref=f3e3]:
+      - banner [ref=f3e4]:
+        - generic [ref=f3e5]:
+          - generic [ref=f3e6]:
+            - link "Sikkanam Sikkanam · Tamil Nadu" [ref=f3e7] [cursor=pointer]:
+              - /url: /
+              - img "Sikkanam" [ref=f3e9]
+              - generic [ref=f3e10]: Sikkanam
+              - generic [ref=f3e11]: · Tamil Nadu
+            - navigation [ref=f3e12]:
+              - link "Home" [ref=f3e13] [cursor=pointer]:
+                - /url: /
+              - link "Explore" [ref=f3e14] [cursor=pointer]:
+                - /url: /explore
+              - link "Plan" [ref=f3e15] [cursor=pointer]:
+                - /url: /plan
+              - link "Book" [ref=f3e16] [cursor=pointer]:
+                - /url: /booking
+              - link "Profile" [ref=f3e17] [cursor=pointer]:
+                - /url: /profile
+              - link "Ask Sikkanam AI" [ref=f3e18] [cursor=pointer]:
+                - /url: /ai
+          - button "Sign in / Sign up" [ref=f3e23] [cursor=pointer]
+      - main [ref=f3e31]:
+        - generic [ref=f3e67]:
+          - generic [ref=f3e72]:
+            - paragraph [ref=f3e73]: Sikkanam AI
+            - paragraph [ref=f3e74]: Your Tamil Nadu travel companion
+          - generic [ref=f3e113]:
+            - paragraph [ref=f3e116]: 2-day Kodaikanal trip from Madurai under ₹4000
+            - generic [ref=f3e125]:
+              - generic [ref=f3e126]:
+                - generic [ref=f3e127]: 2-Day Kodaikanal Budget Trip
+                - generic [ref=f3e129]: From Madurai • ~₹2,200 per person
+              - generic [ref=f3e130]:
+                - generic [ref=f3e131]: Hill Station
+                - generic [ref=f3e133]: 2 Days
+                - generic [ref=f3e135]: Budget
+                - generic [ref=f3e137]: Madurai
+              - generic [ref=f3e139]:
+                - generic [ref=f3e140]: INR (₹)
+                - img "Bar chart" [ref=f3e141]:
+                  - generic [ref=f3e143]:
+                    - generic [ref=f3e144]: "0"
+                    - generic [ref=f3e145]: "200"
+                    - generic [ref=f3e146]: "400"
+                    - generic [ref=f3e147]: "600"
+                    - generic [ref=f3e148]: "800"
+                  - generic [ref=f3e171]:
+                    - generic [ref=f3e172]: Transport
+                    - generic [ref=f3e174]: Stay
+                    - generic [ref=f3e176]: Food
+                    - generic [ref=f3e178]: Local
+                    - generic [ref=f3e180]: Buffer
+                - generic [ref=f3e182]: Category
+                - generic [ref=f3e183]: Cost (₹)
+              - table [ref=f3e192]:
+                - rowgroup [ref=f3e193]:
+                  - row [ref=f3e194]:
+                    - columnheader "Item" [ref=f3e195]
+                    - columnheader "Cost (₹)" [ref=f3e198]
+                - rowgroup [ref=f3e201]:
+                  - row [ref=f3e202]:
+                    - cell "Bus (Round Trip)" [ref=f3e203]
+                    - cell "132" [ref=f3e204]
+                  - row [ref=f3e205]:
+                    - cell "Budget Lodge (1 Night)" [ref=f3e206]
+                    - cell "808" [ref=f3e207]
+                  - row [ref=f3e208]:
+                    - cell "Food (2 Days)" [ref=f3e209]
+                    - cell "560" [ref=f3e210]
+                  - row [ref=f3e211]:
+                    - cell "Local Travel & Entry" [ref=f3e212]
+                    - cell "500" [ref=f3e213]
+                  - row [ref=f3e214]:
+                    - cell "Emergency Buffer" [ref=f3e215]
+                    - cell "200" [ref=f3e216]
+                  - row [ref=f3e217]:
+                    - cell "Total" [ref=f3e218]
+                    - cell "2200" [ref=f3e219]
+              - generic [ref=f3e220]:
+                - tablist [ref=f3e222]:
+                  - tab "Day 1" [ref=f3e223] [cursor=pointer]
+                  - tab "Day 2" [selected] [ref=f3e226] [cursor=pointer]
+                - tabpanel "Day 2" [ref=f3e283]:
+                  - paragraph [ref=f3e288]: "Morning: Breakfast (included). Visit Pine Forest (free) and Guna Caves entry (₹10). Lunch: Tibetan momos at PT Road (≈₹90). Afternoon: Silver Cascade Falls (free) and explore local market. Evening: Board ordinary bus back to Madurai (≈₹66)."
+              - generic [ref=f3e235]:
+                - generic [ref=f3e236]: Money‑Saving Tips
+                - paragraph [ref=f3e239]: Travel by ordinary TNSTC bus, stay at TTDC budget lodge, eat at local messes or momos stalls, use shared autos for short hops, skip paid guided tours, carry a refillable water bottle.
+              - generic [ref=f3e240]:
+                - button "Make It Cheaper" [ref=f3e241] [cursor=pointer]
+                - button "Add 1 Day" [active] [ref=f3e242] [cursor=pointer]
+              - form [ref=f3e243]:
+                - generic [ref=f3e244]:
+                  - generic [ref=f3e245]: Days
+                  - generic [ref=f3e246]:
+                    - generic [ref=f3e247]:
+                      - generic [ref=f3e248]: Number of days
+                      - combobox [ref=f3e250] [cursor=pointer]:
+                        - generic: "2"
+                    - generic [ref=f3e255]:
+                      - slider [ref=f3e265]:
+                        - generic [ref=f3e266]: "2"
+                      - generic [ref=f3e270]:
+                        - generic [ref=f3e271]: "2"
+                        - generic [ref=f3e272]: "5"
+                - generic [ref=f3e273]:
+                  - generic [ref=f3e274]: Max Budget (₹)*
+                  - spinbutton "Max Budget (₹)* Max Budget (₹)*" [ref=f3e289]
+                - generic [ref=f3e276]:
+                  - generic [ref=f3e277]: Transport Mode
+                  - combobox [ref=f3e278] [cursor=pointer]:
+                    - generic: Ordinary Bus
+                - button "Update Plan" [ref=f3e282] [cursor=pointer]
+            - paragraph [ref=f3e292]: Add one more day to the Kodaikanal itinerary
+            - generic [ref=f3e297]:
+              - generic [ref=f3e298]:
+                - generic [ref=f3e299]: 3-Day Kodaikanal Budget Trip
+                - generic [ref=f3e301]: From Madurai • ~₹2,900 per person
+              - generic [ref=f3e302]:
+                - generic [ref=f3e303]: Hill Station
+                - generic [ref=f3e305]: 3 Days
+                - generic [ref=f3e307]: Budget
+                - generic [ref=f3e309]: Madurai
+              - generic [ref=f3e311]:
+                - generic [ref=f3e312]: INR (₹)
+                - img "Bar chart" [ref=f3e313]:
+                  - generic [ref=f3e315]:
+                    - generic [ref=f3e316]: "0"
+                    - generic [ref=f3e317]: "200"
+                    - generic [ref=f3e318]: "400"
+                    - generic [ref=f3e319]: "600"
+                    - generic [ref=f3e320]: "800"
+                    - generic [ref=f3e321]: 1.0K
+                    - generic [ref=f3e322]: 1.2K
+                    - generic [ref=f3e323]: 1.4K
+                    - generic [ref=f3e324]: 1.6K
+                    - generic [ref=f3e325]: 1.8K
+                  - generic [ref=f3e348]:
+                    - generic [ref=f3e349]: Transport
+                    - generic [ref=f3e351]: Stay
+                    - generic [ref=f3e353]: Food
+                    - generic [ref=f3e355]: Local
+                    - generic [ref=f3e357]: Buffer
+                - generic [ref=f3e359]: Category
+                - generic [ref=f3e360]: Cost (₹)
+              - table [ref=f3e369]:
+                - rowgroup [ref=f3e370]:
+                  - row [ref=f3e371]:
+                    - columnheader "Item" [ref=f3e372]
+                    - columnheader "Cost (₹)" [ref=f3e375]
+                - rowgroup [ref=f3e378]:
+                  - row [ref=f3e379]:
+                    - cell "Bus (Round Trip)" [ref=f3e380]
+                    - cell "132" [ref=f3e381]
+                  - row [ref=f3e382]:
+                    - cell "Budget Lodge (2 Nights)" [ref=f3e383]
+                    - cell "1616" [ref=f3e384]
+                  - row [ref=f3e385]:
+                    - cell "Food (3 Days)" [ref=f3e386]
+                    - cell "840" [ref=f3e387]
+                  - row [ref=f3e388]:
+                    - cell "Local Travel & Entry" [ref=f3e389]
+                    - cell "650" [ref=f3e390]
+                  - row [ref=f3e391]:
+                    - cell "Emergency Buffer" [ref=f3e392]
+                    - cell "320" [ref=f3e393]
+                  - row [ref=f3e394]:
+                    - cell "Total" [ref=f3e395]
+                    - cell "3558" [ref=f3e396]
+              - generic [ref=f3e397]:
+                - tablist [ref=f3e399]:
+                  - tab "Day 1" [selected] [ref=f3e400] [cursor=pointer]
+                  - tab "Day 2" [ref=f3e403] [cursor=pointer]
+                  - tab "Day 3" [ref=f3e406] [cursor=pointer]
+                - tabpanel "Day 1" [ref=f3e409]:
+                  - paragraph [ref=f3e414]: "Morning: Depart Madurai early by ordinary TNSTC bus (₹66). Arrive Kodaikanal, check-in at TTDC budget lodge (₹808). Breakfast at local mess. Mid-morning: Bryant Park entry (₹30) and Coaker's Walk (₹30). Lunch at local mess (₹100). Afternoon: Kodaikanal Lake boating (₹100) and Pillar Rocks (₹10). Evening: Dinner at local mess (₹100)."
+              - generic [ref=f3e415]:
+                - generic [ref=f3e416]: Money-Saving Tips
+                - paragraph [ref=f3e419]: Travel by ordinary TNSTC bus, stay at TTDC budget lodge or basic rooms, eat simple thalis at local messes, and use shared autos to keep total expenses well under ₹4000.
+              - generic [ref=f3e420]:
+                - button "Make It Cheaper" [ref=f3e421] [cursor=pointer]
+                - button "Back to 2 Days" [ref=f3e422] [cursor=pointer]
+              - form [ref=f3e423]:
+                - generic [ref=f3e424]:
+                  - generic [ref=f3e425]: Days
+                  - generic [ref=f3e426]:
+                    - generic [ref=f3e427]:
+                      - generic [ref=f3e428]: Number of days
+                      - combobox [ref=f3e430] [cursor=pointer]:
+                        - generic: "3"
+                    - generic [ref=f3e435]:
+                      - slider [ref=f3e445]:
+                        - generic [ref=f3e446]: "3"
+                      - generic [ref=f3e450]:
+                        - generic [ref=f3e451]: "2"
+                        - generic [ref=f3e452]: "5"
+                - generic [ref=f3e453]:
+                  - generic [ref=f3e454]: Max Budget (₹)*
+                  - spinbutton "4000" [ref=f3e455]
+                - generic [ref=f3e456]:
+                  - generic [ref=f3e457]: Transport Mode
+                  - combobox [ref=f3e458] [cursor=pointer]:
+                    - generic: Ordinary Bus
+                - button "Update Plan" [ref=f3e462] [cursor=pointer]
+          - generic [ref=f3e86]:
+            - textbox "Ask about a trip, budget, route…" [ref=f3e87]
+            - button "Send" [disabled] [ref=f3e88]
+  - generic:
+    - button "Open OpenUI Inspect" [ref=f3e93] [cursor=pointer]
+    - option "LLM-like" [selected]
+    - option "24 chars"
+    - option "Per line"
+    - option "Per char"
+    - option "0.25×"
+    - option "0.5×"
+    - option "1×" [selected]
+    - option "2×"
+    - option "4×"
+    - option "8×"

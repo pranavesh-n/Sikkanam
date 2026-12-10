@@ -1,0 +1,70 @@
+- generic [active] [ref=f3e1]:
+  - generic [ref=f3e2]:
+    - region "Notifications (F8)":
+      - list
+    - region "Notifications alt+T"
+    - generic [ref=f3e36]:
+      - button "Close modal" [ref=f3e37] [cursor=pointer]
+      - generic [ref=f3e41]:
+        - img "Sikkanam Logo" [ref=f3e43]
+        - heading "Install Sikkanam App" [level=3] [ref=f3e44]
+        - paragraph [ref=f3e45]: Add to your home screen for 1-tap fast access
+        - generic [ref=f3e46]:
+          - generic [ref=f3e47]: 1-Tap Access — Opens directly from home screen
+          - generic [ref=f3e52]: Full-Screen Display — Zero address bar or extra browser tabs
+          - generic [ref=f3e57]: Real-Time Cloud Sync — Instant travel & passcode sync
+        - generic [ref=f3e63]:
+          - button "Install App" [ref=f3e64] [cursor=pointer]
+          - button "Not now" [ref=f3e66] [cursor=pointer]
+    - generic [ref=f3e3]:
+      - banner [ref=f3e4]:
+        - generic [ref=f3e5]:
+          - generic [ref=f3e6]:
+            - link "Sikkanam Sikkanam · Tamil Nadu" [ref=f3e7] [cursor=pointer]:
+              - /url: /
+              - img "Sikkanam" [ref=f3e9]
+              - generic [ref=f3e10]: Sikkanam
+              - generic [ref=f3e11]: · Tamil Nadu
+            - navigation [ref=f3e12]:
+              - link "Home" [ref=f3e13] [cursor=pointer]:
+                - /url: /
+              - link "Explore" [ref=f3e14] [cursor=pointer]:
+                - /url: /explore
+              - link "Plan" [ref=f3e15] [cursor=pointer]:
+                - /url: /plan
+              - link "Book" [ref=f3e16] [cursor=pointer]:
+                - /url: /booking
+              - link "Profile" [ref=f3e17] [cursor=pointer]:
+                - /url: /profile
+              - link "Ask Sikkanam AI" [ref=f3e18] [cursor=pointer]:
+                - /url: /ai
+          - button "Sign in / Sign up" [ref=f3e23] [cursor=pointer]
+      - main [ref=f3e31]:
+        - generic [ref=f3e67]:
+          - generic [ref=f3e72]:
+            - paragraph [ref=f3e73]: Sikkanam AI
+            - paragraph [ref=f3e74]: Your Tamil Nadu travel companion
+          - generic [ref=f3e76]:
+            - paragraph [ref=f3e77]: Try asking
+            - generic [ref=f3e78]:
+              - button "💬 2-day Ooty trip under ₹5000" [ref=f3e79] [cursor=pointer]
+              - button "💬 Best waterfalls near Chennai" [ref=f3e80] [cursor=pointer]
+              - button "💬 Budget-friendly hill stations" [ref=f3e81] [cursor=pointer]
+              - button "💬 Temple trip itinerary in 3 days" [ref=f3e82] [cursor=pointer]
+              - button "💬 Family-friendly weekend from Coimbatore" [ref=f3e83] [cursor=pointer]
+              - 'button "💬 Backpacker route: Madurai → Kanyakumari" [ref=f3e84] [cursor=pointer]'
+          - generic [ref=f3e86]:
+            - textbox "Ask about a trip, budget, route…" [ref=f3e87]
+            - button "Send" [disabled] [ref=f3e88]
+  - generic:
+    - button "Open OpenUI Inspect" [ref=f3e93] [cursor=pointer]
+    - option "LLM-like" [selected]
+    - option "24 chars"
+    - option "Per line"
+    - option "Per char"
+    - option "0.25×"
+    - option "0.5×"
+    - option "1×" [selected]
+    - option "2×"
+    - option "4×"
+    - option "8×"

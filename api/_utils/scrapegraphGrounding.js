@@ -324,7 +324,7 @@ async function queryScrapeGraphDirectApi(destinationName) {
   if (!apiUrl) return null;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 2000);
+  const timeoutId = setTimeout(() => controller.abort(), 3500);
   try {
     const response = await fetch(apiUrl, {
       method: "POST",
@@ -368,7 +368,7 @@ async function queryScrapeGraphMcp(destinationName, prompt) {
   if (!mcpUrl) return null;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 2000);
+  const timeoutId = setTimeout(() => controller.abort(), 3500);
   try {
     const rpcPayload = {
       jsonrpc: "2.0",
@@ -518,7 +518,7 @@ export async function queryScrapeGraphLiveIntelligence(destinationName, userQuer
     if (fetchPromises.length > 0) {
       await Promise.race([
         Promise.all(fetchPromises),
-        new Promise(resolve => setTimeout(resolve, 1500)) // Max 1.5s budget
+        new Promise(resolve => setTimeout(resolve, 3500)) // Max 3.5s budget for reliable scraping
       ]);
     }
   } catch (err) {
@@ -572,19 +572,16 @@ export function formatScrapeGraphGroundedContext(groundingData) {
   }
 
   if (mcp) {
-    report += `• ScrapeGraph MCP Real-Time Extraction: ${typeof mcp === "string" ? mcp : JSON.stringify(mcp)}\n`;
+    const normalizedMcp = typeof mcp === "string" ? mcp : JSON.stringify(mcp);
+    report += `• ScrapeGraph Parsed JSON Extraction:\n${normalizedMcp}\n`;
   }
 
   if (ls && typeof ls === "object") {
-    report += `• Live Scraped Insights (ScrapeGraph AI Search):\n`;
-    if (ls.ttdcRate) report += `  - Active Room Tariffs: ${ls.ttdcRate}\n`;
-    if (ls.busFare) report += `  - Active Bus Fares: ${ls.busFare}\n`;
-    if (ls.activeNotice) report += `  - Active Notice: ${ls.activeNotice}\n`;
+    report += `• Live Scraped Insights (ScrapeGraph JSON):\n${JSON.stringify(ls)}\n`;
   }
 
   if (ws && ws.snippets && ws.snippets.length > 0) {
-    report += `• Current Web Search Findings:\n`;
-    ws.snippets.forEach(s => { report += `  - ${s}\n`; });
+    report += `• Current Web Search Findings (JSON):\n${JSON.stringify(ws.snippets)}\n`;
   }
 
   report += "=================================================================================\n";

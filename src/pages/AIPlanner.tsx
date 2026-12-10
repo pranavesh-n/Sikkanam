@@ -1,9 +1,58 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, Component, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { Sparkles, Send, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { BuiltinActionType, Renderer, type ActionEvent } from "@openuidev/react-lang";
+import { ThemeProvider, createTheme } from "@openuidev/react-ui";
+import { library } from "@/lib/openui";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Msg = {
+  role: "user" | "assistant";
+  content: string;
+  modelContent?: string;
+  formState?: Record<string, unknown>;
+};
+
+const sikkanamOpenUITheme = createTheme({
+  background: "hsl(35 45% 97%)",
+  foreground: "hsl(0 0% 100%)",
+  textNeutralPrimary: "hsl(20 25% 15%)",
+  interactiveAccentDefault: "hsl(24 90% 50%)",
+  interactiveAccentHover: "hsl(24 90% 44%)",
+  textAccentPrimary: "hsl(0 0% 100%)",
+  borderDefault: "hsl(35 20% 88%)",
+  radiusM: "12px",
+});
+
+function isOpenUILangResponse(text: string): boolean {
+  if (!text || typeof text !== "string") return false;
+  return /^\s*(?:```[\w-]*\s*\n)?\s*(?:root\s*=|\$[a-zA-Z_]\w*\s*=)/m.test(text);
+}
+
+function toModelMessage(event: ActionEvent): string {
+  const lines = [`User action: ${event.humanFriendlyMessage}`];
+  if (event.formState && Object.keys(event.formState).length > 0) {
+    lines.push(`Form values: ${JSON.stringify(event.formState)}`);
+  }
+  return lines.join("\n");
+}
+
+class OpenUIErrorBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(err: unknown) {
+    console.warn("[OpenUI Renderer fallback]", err);
+  }
+  render() {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
+}
 
 const QUICK_PROMPTS = [
   "2-day Ooty trip under ₹5000",
@@ -140,7 +189,7 @@ const AIPlanner = () => {
     });
   }, [messages, loading]);
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, modelOverride?: string) => {
     const trimmed = text.trim();
 
     if (!trimmed || loading) return;
@@ -148,6 +197,7 @@ const AIPlanner = () => {
     const userMsg: Msg = {
       role: "user",
       content: trimmed,
+      ...(modelOverride ? { modelContent: modelOverride } : {}),
     };
 
     const next = [...messagesRef.current, userMsg];
@@ -158,7 +208,7 @@ const AIPlanner = () => {
 
     try {
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+      const timeoutId = window.setTimeout(() => controller.abort(), 45000);
 
       const resp = await fetch(CHAT_URL, {
         method: "POST",
@@ -169,7 +219,10 @@ const AIPlanner = () => {
         },
         signal: controller.signal,
         body: JSON.stringify({
-          messages: next,
+          messages: next.map((m) => ({
+            role: m.role,
+            content: m.modelContent ?? m.content,
+          })),
         }),
       });
 
@@ -223,6 +276,32 @@ const AIPlanner = () => {
     }
   }, [loading]);
 
+  const handleOpenUIAction = useCallback(
+    (event: ActionEvent) => {
+      if (event.type === BuiltinActionType.ContinueConversation) {
+        const display = event.humanFriendlyMessage || "Update plan";
+        void send(display, toModelMessage(event));
+      } else if (event.type === BuiltinActionType.OpenUrl) {
+        const rawUrl = String(event.params?.url || "");
+        try {
+          const parsed = new URL(rawUrl, window.location.origin);
+          if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            window.open(parsed.toString(), "_blank", "noopener,noreferrer");
+          }
+        } catch {
+          // Ignore malformed URLs
+        }
+      }
+    },
+    [send]
+  );
+
+  const handleStateUpdate = useCallback((idx: number, state: Record<string, unknown>) => {
+    setMessages((prev) =>
+      prev.map((msg, i) => (i === idx ? { ...msg, formState: state } : msg))
+    );
+  }, []);
+
   // Auto-send if navigated with prompt state
   useEffect(() => {
     const initialPrompt = (location.state as any)?.prompt;
@@ -234,6 +313,7 @@ const AIPlanner = () => {
   }, [location.state, send]);
 
   return (
+    <ThemeProvider mode="light" lightTheme={sikkanamOpenUITheme}>
     <div className="w-full max-w-4xl mx-auto flex flex-col h-[calc(100vh-9.5rem)] md:h-[calc(100vh-4.5rem)] px-2 sm:px-4">
       {/* Header banner */}
       <div className="pt-2 pb-3">
@@ -278,34 +358,56 @@ const AIPlanner = () => {
         )}
 
         <div className="space-y-3">
-          {messages.map((m, i) => (
-            <div
-              key={i}
-              className={
-                m.role === "user"
-                  ? "flex justify-end"
-                  : "flex justify-start"
-              }
-            >
+          {messages.map((m, i) => {
+            const isGenUI = m.role === "assistant" && isOpenUILangResponse(m.content);
+            const plainFallback = (
+              <p className="whitespace-pre-wrap leading-relaxed text-xs sm:text-sm text-foreground/90 font-normal">
+                {cleanAssistantContent(m.content)}
+              </p>
+            );
+
+            return (
               <div
-                className={`max-w-[88%] sm:max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                key={i}
+                className={
                   m.role === "user"
-                    ? "gradient-saffron text-primary-foreground rounded-br-md"
-                    : "bg-card border border-border text-foreground rounded-bl-md"
-                }`}
+                    ? "flex justify-end"
+                    : "flex justify-start"
+                }
               >
-                {m.role === "assistant" ? (
-                  <p className="whitespace-pre-wrap leading-relaxed text-xs sm:text-sm text-foreground/90 font-normal">
-                    {cleanAssistantContent(m.content)}
-                  </p>
-                ) : (
-                  <p className="whitespace-pre-wrap">
-                    {m.content}
-                  </p>
-                )}
+                <div
+                  className={`rounded-2xl px-3.5 py-2.5 text-sm ${
+                    m.role === "user"
+                      ? "max-w-[88%] sm:max-w-[80%] gradient-saffron text-primary-foreground rounded-br-md"
+                      : isGenUI
+                        ? "w-full max-w-full sm:max-w-[95%] bg-card border border-border text-foreground rounded-bl-md overflow-x-auto"
+                        : "max-w-[88%] sm:max-w-[80%] bg-card border border-border text-foreground rounded-bl-md"
+                  }`}
+                >
+                  {m.role === "assistant" ? (
+                    isGenUI ? (
+                      <OpenUIErrorBoundary fallback={plainFallback}>
+                        <Renderer
+                          response={m.content}
+                          library={library}
+                          isStreaming={false}
+                          initialState={m.formState}
+                          onStateUpdate={(state) => handleStateUpdate(i, state)}
+                          onAction={handleOpenUIAction}
+                        />
+                      </OpenUIErrorBoundary>
+                    ) : (
+                      plainFallback
+                    )
+                  ) : (
+                    <p className="whitespace-pre-wrap">
+                      {m.content}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {loading && (
             <div className="flex justify-start">
@@ -346,6 +448,7 @@ const AIPlanner = () => {
         </form>
       </div>
     </div>
+    </ThemeProvider>
   );
 };
 

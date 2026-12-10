@@ -1,0 +1,117 @@
+- generic [ref=e2]:
+  - region "Notifications (F8)":
+    - list
+  - region "Notifications alt+T"
+  - generic [ref=e104]:
+    - button "Close modal" [ref=e105] [cursor=pointer]
+    - generic [ref=e109]:
+      - img "Sikkanam Logo" [ref=e111]
+      - heading "Install Sikkanam App" [level=3] [ref=e112]
+      - paragraph [ref=e113]: Add to your home screen for 1-tap fast access
+      - generic [ref=e114]:
+        - generic [ref=e115]: 1-Tap Access — Opens directly from home screen
+        - generic [ref=e120]: Full-Screen Display — Zero address bar or extra browser tabs
+        - generic [ref=e125]: Real-Time Cloud Sync — Instant travel & passcode sync
+      - generic [ref=e131]:
+        - button "Install App" [ref=e132] [cursor=pointer]
+        - button "Not now" [ref=e134] [cursor=pointer]
+  - generic [ref=e3]:
+    - banner [ref=e4]:
+      - generic [ref=e5]:
+        - generic [ref=e6]:
+          - link "Sikkanam Sikkanam · Tamil Nadu" [ref=e7] [cursor=pointer]:
+            - /url: /
+            - img "Sikkanam" [ref=e9]
+            - generic [ref=e10]: Sikkanam
+            - generic [ref=e11]: · Tamil Nadu
+          - navigation [ref=e12]:
+            - link "Home" [ref=e13] [cursor=pointer]:
+              - /url: /
+            - link "Explore" [ref=e14] [cursor=pointer]:
+              - /url: /explore
+            - link "Plan" [ref=e15] [cursor=pointer]:
+              - /url: /plan
+            - link "Book" [ref=e16] [cursor=pointer]:
+              - /url: /booking
+            - link "Profile" [ref=e17] [cursor=pointer]:
+              - /url: /profile
+            - link "Ask Sikkanam AI" [ref=e18] [cursor=pointer]:
+              - /url: /ai
+        - button "Sign in / Sign up" [ref=e23] [cursor=pointer]
+    - main [ref=e31]:
+      - generic [ref=e35]:
+        - generic [ref=e40]:
+          - paragraph [ref=e41]: Sikkanam AI
+          - paragraph [ref=e42]: Your Tamil Nadu travel companion
+        - generic [ref=e135]:
+          - paragraph [ref=e138]: 2-day Rameswaram trip from Chennai under ₹4500
+          - generic [ref=e143]:
+            - generic [ref=e144]:
+              - generic [ref=e145]: 2-Day Rameswaram Trip from Chennai
+              - generic [ref=e147]: Total ₹3555 per person
+            - generic [ref=e148]:
+              - generic [ref=e149]: Rameswaram
+              - generic [ref=e151]: 2 Days
+              - generic [ref=e153]: TNSTC Bus
+              - generic [ref=e155]: Winter Season
+            - generic [ref=e157]:
+              - generic [ref=e158]: ₹
+              - img "Bar chart" [ref=e159]:
+                - generic [ref=e161]:
+                  - generic [ref=e162]: "0"
+                  - generic [ref=e163]: "200"
+                  - generic [ref=e164]: "400"
+                  - generic [ref=e165]: "600"
+                  - generic [ref=e166]: "800"
+                - generic [ref=e189]:
+                  - generic [ref=e190]: Transport
+                  - generic [ref=e192]: Stay
+                  - generic [ref=e194]: Food
+                  - generic [ref=e196]: Tickets
+                  - generic [ref=e198]: Buffer
+              - generic [ref=e200]: Category
+              - generic [ref=e201]: Cost (₹)
+            - table [ref=e210]:
+              - rowgroup [ref=e211]:
+                - row [ref=e212]:
+                  - columnheader "Item" [ref=e213]
+                  - columnheader "Cost (₹)" [ref=e216]
+              - rowgroup [ref=e219]:
+                - row [ref=e220]:
+                  - cell "Transport (TNSTC Bus)" [ref=e221]
+                  - cell "778" [ref=e222]
+                - row [ref=e223]:
+                  - cell "Accommodation (Budget Lodge)" [ref=e224]
+                  - cell "800" [ref=e225]
+                - row [ref=e226]:
+                  - cell "Food & Drinks" [ref=e227]
+                  - cell "840" [ref=e228]
+                - row [ref=e229]:
+                  - cell "Local Travel & Entry" [ref=e230]
+                  - cell "360" [ref=e231]
+                - row [ref=e232]:
+                  - cell "Emergency Buffer" [ref=e233]
+                  - cell "323" [ref=e234]
+            - generic [ref=e235]:
+              - tablist [ref=e237]:
+                - tab "Day 1" [selected] [ref=e238] [cursor=pointer]
+                - tab "Day 2" [ref=e241] [cursor=pointer]
+              - tabpanel "Day 1" [ref=e244]:
+                - paragraph [ref=e249]: 06:00 – Depart Chennai by TNSTC Ordinary bus (₹389). 12:00 – Arrive Rameswaram. 12:30 – Visit Ramanathaswamy Temple (entry ₹25). 13:30 – Lunch at local thali (₹110). 15:00 – Check‑in at budget lodge (₹800/night). 20:00 – Dinner at lodge (₹70).
+            - generic [ref=e250]:
+              - button "Make It Cheaper" [ref=e251] [cursor=pointer]
+              - button "Add 1 Day" [ref=e252] [cursor=pointer]
+            - form [ref=e253]:
+              - generic [ref=e254]:
+                - generic [ref=e255]: Days*
+                - combobox [ref=e256] [cursor=pointer]:
+                  - generic: Select days
+                - generic [ref=e259]: Choose number of days
+              - generic [ref=e260]:
+                - generic [ref=e261]: Budget*
+                - spinbutton "Budget*" [ref=e262]
+                - generic [ref=e263]: Enter budget in ₹
+              - button "Apply" [ref=e265] [cursor=pointer]
+        - generic [ref=e54]:
+          - textbox "Ask about a trip, budget, route…" [ref=e55]
+          - button "Send" [disabled] [ref=e56]
