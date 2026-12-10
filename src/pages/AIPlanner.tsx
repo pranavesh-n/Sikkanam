@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, Component, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { Sparkles, Send, Loader2 } from "lucide-react";
+import { Sparkles, Send, Loader2, RotateCcw, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { BuiltinActionType, Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { ThemeProvider, createTheme } from "@openuidev/react-ui";
@@ -21,6 +21,13 @@ const sikkanamOpenUITheme = createTheme({
   interactiveAccentHover: "hsl(24 90% 44%)",
   textAccentPrimary: "hsl(0 0% 100%)",
   borderDefault: "hsl(35 20% 88%)",
+  fontBody: "'DM Sans', sans-serif",
+  fontHeading: "'Outfit', sans-serif",
+  fontLabel: "'DM Sans', sans-serif",
+  fontNumbers: "'DM Sans', sans-serif",
+  spaceS: "8px",
+  spaceM: "12px",
+  radiusS: "8px",
   radiusM: "12px",
 });
 
@@ -177,6 +184,11 @@ const AIPlanner = () => {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [lastError, setLastError] = useState<{
+    message: string;
+    retryDisplay: string;
+    retryModel?: string;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentInitial = useRef(false);
   const messagesRef = useRef<Msg[]>([]);
@@ -187,12 +199,14 @@ const AIPlanner = () => {
       top: scrollRef.current.scrollHeight,
       behavior: "smooth",
     });
-  }, [messages, loading]);
+  }, [messages, loading, lastError]);
 
-  const send = useCallback(async (text: string, modelOverride?: string) => {
+  const send = useCallback(async (text: string, modelOverride?: string, isRetry = false) => {
     const trimmed = text.trim();
 
     if (!trimmed || loading) return;
+
+    setLastError(null);
 
     const userMsg: Msg = {
       role: "user",
@@ -200,10 +214,12 @@ const AIPlanner = () => {
       ...(modelOverride ? { modelContent: modelOverride } : {}),
     };
 
-    const next = [...messagesRef.current, userMsg];
+    const next = isRetry ? messagesRef.current : [...messagesRef.current, userMsg];
 
-    setMessages(next);
-    setInput("");
+    if (!isRetry) {
+      setMessages(next);
+      setInput("");
+    }
     setLoading(true);
 
     try {
@@ -229,20 +245,23 @@ const AIPlanner = () => {
       window.clearTimeout(timeoutId);
 
       if (resp.status === 429) {
-        toast.error("Too many requests. Try again shortly.");
-        setLoading(false);
+        const msg = "Too many requests. Try again shortly.";
+        toast.error(msg);
+        setLastError({ message: msg, retryDisplay: trimmed, retryModel: modelOverride });
         return;
       }
 
       if (resp.status === 402) {
-        toast.error("AI credits exhausted.");
-        setLoading(false);
+        const msg = "AI credits exhausted.";
+        toast.error(msg);
+        setLastError({ message: msg, retryDisplay: trimmed, retryModel: modelOverride });
         return;
       }
 
       if (!resp.ok) {
-        toast.error("Sikkanam AI is unavailable right now.");
-        setLoading(false);
+        const msg = "Sikkanam AI is unavailable right now.";
+        toast.error(msg);
+        setLastError({ message: msg, retryDisplay: trimmed, retryModel: modelOverride });
         return;
       }
 
@@ -250,8 +269,9 @@ const AIPlanner = () => {
       const reply = payload?.reply?.trim();
 
       if (!reply) {
-        toast.error(payload?.error || "Sikkanam AI returned an empty reply.");
-        setLoading(false);
+        const msg = payload?.error || "Sikkanam AI returned an empty reply.";
+        toast.error(msg);
+        setLastError({ message: msg, retryDisplay: trimmed, retryModel: modelOverride });
         return;
       }
 
@@ -270,7 +290,11 @@ const AIPlanner = () => {
       });
     } catch (e) {
       console.error(e);
-      toast.error(e instanceof DOMException && e.name === "AbortError" ? "Sikkanam AI took too long. Please try again." : "Network issue. Please try again.");
+      const msg = e instanceof DOMException && e.name === "AbortError"
+        ? "Sikkanam AI took too long. Please try again."
+        : "Network issue. Please try again.";
+      toast.error(msg);
+      setLastError({ message: msg, retryDisplay: trimmed, retryModel: modelOverride });
     } finally {
       setLoading(false);
     }
@@ -347,8 +371,9 @@ const AIPlanner = () => {
               {QUICK_PROMPTS.map((p) => (
                 <button
                   key={p}
+                  disabled={loading}
                   onClick={() => send(p)}
-                  className="text-left bg-card border border-border rounded-xl px-3.5 py-3 text-sm active:scale-[0.98] transition-transform hover:border-primary/40"
+                  className="text-left bg-card border border-border rounded-xl px-3.5 py-3 text-sm active:scale-[0.98] transition-transform hover:border-primary/40 disabled:opacity-50"
                 >
                   💬 {p}
                 </button>
@@ -376,12 +401,12 @@ const AIPlanner = () => {
                 }
               >
                 <div
-                  className={`rounded-2xl px-3.5 py-2.5 text-sm ${
+                  className={`min-w-0 rounded-2xl px-3.5 py-2.5 text-sm ${
                     m.role === "user"
                       ? "max-w-[88%] sm:max-w-[80%] gradient-saffron text-primary-foreground rounded-br-md"
                       : isGenUI
-                        ? "w-full max-w-full sm:max-w-[95%] bg-card border border-border text-foreground rounded-bl-md overflow-x-auto"
-                        : "max-w-[88%] sm:max-w-[80%] bg-card border border-border text-foreground rounded-bl-md"
+                        ? "w-full max-w-full sm:max-w-[95%] bg-card border border-border text-foreground rounded-bl-md overflow-x-auto shadow-card"
+                        : "max-w-[88%] sm:max-w-[80%] bg-card border border-border text-foreground rounded-bl-md shadow-card"
                   }`}
                 >
                   {m.role === "assistant" ? (
@@ -411,9 +436,34 @@ const AIPlanner = () => {
 
           {loading && (
             <div className="flex justify-start">
-              <div className="bg-card border border-border rounded-2xl rounded-bl-md px-3.5 py-2.5 flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Sikkanam AI is planning…
+              <div className="w-full max-w-[88%] sm:max-w-[75%] bg-card border border-border rounded-2xl rounded-bl-md px-4 py-3 space-y-2.5 shadow-card">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                  <span>Sikkanam AI is planning…</span>
+                </div>
+                <div className="space-y-1.5 animate-pulse">
+                  <div className="h-2.5 bg-muted rounded-full w-3/4" />
+                  <div className="h-2.5 bg-muted rounded-full w-1/2" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {lastError && !loading && (
+            <div className="flex justify-start">
+              <div className="max-w-[88%] sm:max-w-[80%] bg-destructive/10 border border-destructive/30 rounded-2xl rounded-bl-md px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm text-foreground">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
+                  <span className="truncate">{lastError.message}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => send(lastError.retryDisplay, lastError.retryModel, true)}
+                  className="inline-flex items-center gap-1 shrink-0 rounded-lg bg-card border border-border px-2.5 py-1 text-xs font-medium hover:border-primary/50 active:scale-95 transition-all"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Retry
+                </button>
               </div>
             </div>
           )}

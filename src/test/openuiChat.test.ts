@@ -56,6 +56,190 @@ describe("Sikkanam AI OpenUI Integration & Scraping", () => {
     expect(parsed.root).toBeTruthy();
   });
 
+  it("presents waterfall names, locations, distances, and costs without a gratuitous BarChart", async () => {
+    delete process.env.SIKKANAM_PLAN_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    const { default: handler } = await import("../../api/chat.js");
+
+    const req = {
+      method: "POST",
+      headers: { host: "localhost:5173", origin: "http://localhost:5173" },
+      socket: { remoteAddress: "127.0.0.1" },
+      body: {
+        messages: [{ role: "user", content: "Best waterfalls near Chennai" }],
+      },
+    };
+    let statusCode = 200;
+    let payload: { reply?: string } = {};
+    const res = {
+      setHeader: () => res,
+      status(code: number) {
+        statusCode = code;
+        return res;
+      },
+      json(data: typeof payload) {
+        payload = data;
+        return res;
+      },
+      end() {
+        return res;
+      },
+    };
+
+    await handler(req, res);
+
+    expect(statusCode).toBe(200);
+    expect(payload.reply).toContain("root = Stack(");
+    expect(payload.reply).toContain("Table(");
+    expect(payload.reply).toContain("Location");
+    expect(payload.reply).toContain("Distance");
+    expect(payload.reply).toContain("km");
+    expect(payload.reply).not.toContain("BarChart(");
+
+    const parser = createParser(library.toJSONSchema(), "Stack");
+    const parsed = parser.parse(payload.reply || "");
+    expect(parsed.meta?.errors || []).toEqual([]);
+    expect(parsed.root).toBeTruthy();
+  });
+
+  it("responds to simple greetings in plain text without forcing OpenUI Lang", async () => {
+    delete process.env.SIKKANAM_PLAN_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    const { default: handler } = await import("../../api/chat.js");
+
+    const req = {
+      method: "POST",
+      headers: { host: "localhost:5173", origin: "http://localhost:5173" },
+      socket: { remoteAddress: "127.0.0.1" },
+      body: {
+        messages: [{ role: "user", content: "hi" }],
+      },
+    };
+    let statusCode = 200;
+    let payload: { reply?: string } = {};
+    const res = {
+      setHeader: () => res,
+      status(code: number) {
+        statusCode = code;
+        return res;
+      },
+      json(data: typeof payload) {
+        payload = data;
+        return res;
+      },
+      end() {
+        return res;
+      },
+    };
+
+    await handler(req, res);
+
+    expect(statusCode).toBe(200);
+    expect(payload.reply).toBeTruthy();
+    expect(payload.reply).not.toContain("root = Stack(");
+  });
+
+async function invokeChat(message: string) {
+  const { default: handler } = await import("../../api/chat.js");
+  const req = {
+    method: "POST",
+    headers: { host: "localhost:5173", origin: "http://localhost:5173" },
+    socket: { remoteAddress: "127.0.0.1" },
+    body: { messages: [{ role: "user", content: message }] },
+  };
+  let statusCode = 200;
+  let payload: { reply?: string; offline?: boolean } = {};
+  const res = {
+    setHeader: () => res,
+    status(code: number) {
+      statusCode = code;
+      return res;
+    },
+    json(data: typeof payload) {
+      payload = data;
+      return res;
+    },
+    end() {
+      return res;
+    },
+  };
+  await handler(req, res);
+  return { statusCode, payload };
+}
+
+  it("allows live LLM to respond in plain text when OpenUI is not needed", async () => {
+    process.env.SIKKANAM_PLAN_API_KEY = "gsk_test_key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    let capturedSystemPrompt = "";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body || "{}"));
+      capturedSystemPrompt = body.messages?.[0]?.content || "";
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: "The best time to visit Ooty is October to June, with pleasant weather between 12°C and 22°C.",
+              },
+            },
+          ],
+        }),
+      } as Response;
+    });
+
+    const { statusCode, payload } = await invokeChat("What is the best season to visit Kodaikanal for trekking?");
+
+    expect(statusCode).toBe(200);
+    expect(capturedSystemPrompt).not.toContain("MANDATORY OPENUI OUTPUT");
+    expect(capturedSystemPrompt).toContain("PLAIN TEXT WHEN APPROPRIATE");
+    expect(payload.reply).toContain("October to June");
+    expect(payload.reply).not.toContain("root = Stack(");
+  });
+
+  it("accepts and validates live LLM OpenUI Lang when structured UI is needed", async () => {
+    process.env.SIKKANAM_PLAN_API_KEY = "gsk_test_key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    const openuiReply = [
+      'root = Stack([header, placesTable], "column", "m")',
+      'header = CardHeader("Top Waterfalls Near Chennai", "Names, districts, distances & estimated costs")',
+      'placesTable = Table([Col("Waterfall", ["Tada Falls", "Hogenakkal Falls"], "string"), Col("Location", ["Tirupati Border", "Dharmapuri District"], "string"), Col("Distance", ["~95 km", "~340 km"], "string"), Col("Est. Cost (₹)", [800, 2400], "number")])',
+    ].join("\n");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: openuiReply } }],
+      }),
+    } as Response);
+
+    const { statusCode, payload } = await invokeChat("Best waterfalls near Salem for a 1-day trip");
+
+    expect(statusCode).toBe(200);
+    expect(payload.reply).toContain("root = Stack(");
+    expect(payload.reply).toContain("Tada Falls");
+    expect(payload.reply).not.toContain("BarChart(");
+
+    const parser = createParser(library.toJSONSchema(), "Stack");
+    const parsed = parser.parse(payload.reply || "");
+    expect(parsed.meta?.errors || []).toEqual([]);
+    expect(parsed.root).toBeTruthy();
+  });
+
   it("extracts concrete tariff lines from Firecrawl scraped markdown", async () => {
     process.env.FIRECRAWL_API_KEY = "fc-scrape-test";
 
