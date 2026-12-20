@@ -120,7 +120,7 @@ Powered by the Open-Meteo API using the high-precision **ECMWF forecasting model
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 26.x (22+ minimum)
 - npm or yarn
 
 ### Installation & Local Setup

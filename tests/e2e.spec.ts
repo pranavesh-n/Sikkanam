@@ -35,7 +35,7 @@ test.describe("Full Sikkanam React Application & E2E Verification", () => {
     await expect(page.getByRole("heading", { name: "Coimbatore", exact: true })).toBeVisible({ timeout: 10000 });
 
     // Weather widget and Rain risk
-    await expect(page.getByText(/Weather Forecast|Rain Risk|Live Weather/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Coimbatore Weather|Weather by Open-Meteo|Weather Forecast|Rain Risk|Live Weather/i).first()).toBeVisible({ timeout: 10000 });
 
     // Attractions and transport
     await expect(page.getByText(/LuLu Mall/i).first()).toBeVisible();

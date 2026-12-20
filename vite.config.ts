@@ -7,7 +7,7 @@ import { parse as parseCookie } from "cookie";
 
 // Load .env file if it exists
 try {
-  const envPath = path.resolve(__dirname, ".env");
+  const envPath = path.resolve(import.meta.dirname, ".env");
   if (fs.existsSync(envPath)) {
     const envContent = fs.readFileSync(envPath, "utf-8");
     envContent.split("\n").forEach((line) => {
@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => ({
             
             // Map pathname to local JS file path, e.g. /api/auth/google -> ./api/auth/google.js
             const relativePath = `.${pathname}.js`;
-            const absolutePath = path.resolve(__dirname, relativePath);
+            const absolutePath = path.resolve(import.meta.dirname, relativePath);
             
             if (fs.existsSync(absolutePath) && fs.statSync(absolutePath).isFile()) {
               // Read request body if needed
@@ -162,7 +162,7 @@ export default defineConfig(({ mode }) => ({
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
     dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
   },
