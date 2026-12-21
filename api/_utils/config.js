@@ -59,7 +59,7 @@ export const serverConfig = {
 
   // Google Gemini AI Models & Endpoint
   geminiApiUrl: getEnv("GEMINI_API_URL", "https://generativelanguage.googleapis.com/v1beta/models"),
-  geminiModels: (getEnv("GEMINI_MODELS", "gemini-3.0-flash,gemini-2.5-flash,gemini-2.5-flash-lite"))
+  geminiModels: (getEnv("GEMINI_MODELS", "gemini-3.0-flash,gemini-3.5-flash,gemini-2.5-flash-lite"))
     .split(",")
     .map(m => m.trim())
     .filter(Boolean),

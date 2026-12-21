@@ -177,7 +177,7 @@ function validateAndSanitizeOutput(text: string): string {
   return convertMarkdownTablesToText(text.trim());
 }
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-3.5-flash";
 const LOVABLE_MODEL = "google/gemini-3-flash-preview";
 
 function sleep(ms: number) {
@@ -290,7 +290,7 @@ Deno.serve(async (req: Request) => {
 
     const GEMINI_MODELS = [
       "gemini-3.0-flash",
-      "gemini-2.5-flash",
+      "gemini-3.5-flash",
       "gemini-2.5-flash-lite",
       "gemini-2.5-pro",
     ];

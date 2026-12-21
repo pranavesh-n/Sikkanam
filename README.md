@@ -110,7 +110,7 @@ Powered by the Open-Meteo API using the high-precision **ECMWF forecasting model
 | **Frontend Framework** | React 18 with TypeScript, Vite 5 |
 | **Styling & Components** | Tailwind CSS, Radix UI Primitives, Lucide Icons, Sonner |
 | **Mapping & Routing** | Leaflet & React-Leaflet, OpenStreetMap / OSRM API |
-| **Primary AI Models** | Groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`), Google Gemini (`gemini-3.0-flash`, `gemini-2.5-flash`) |
+| **Primary AI Models** | Groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`), Google Gemini (`gemini-3.0-flash`, `gemini-3.5-flash`) |
 | **Live Grounding** | ScrapeGraph AI MCP Server, Autonomous Web Scraper, Open-Meteo (ECMWF) |
 | **Backend & APIs** | Vercel Serverless Functions (Node.js) |
 | **Testing & Quality** | TestSprite MCP, Playwright, Vitest |

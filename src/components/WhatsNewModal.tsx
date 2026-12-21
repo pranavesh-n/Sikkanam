@@ -1,4 +1,4 @@
-import { MouseEvent } from "react";
+import { MouseEvent, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles, Zap, Bot, Scale, X } from "lucide-react";
 import { useOnboarding } from "@/context/OnboardingContext";
@@ -7,7 +7,18 @@ import { appConfig } from "@/config/appConfig";
 export default function WhatsNewModal() {
   const { step, dismissWhatsNew } = useOnboarding();
 
-  if (step !== "WHATS_NEW") return null;
+  const isOpen = step === "WHATS_NEW";
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") dismissWhatsNew();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, dismissWhatsNew]);
+
+  if (!isOpen) return null;
 
   const handleClose = () => {
     dismissWhatsNew();
@@ -22,9 +33,12 @@ export default function WhatsNewModal() {
   return (
     <div
       onClick={handleBackdropClick}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`What's New in ${appConfig.name} ${appConfig.version}`}
       className="fixed inset-0 z-[99999] bg-black/70 backdrop-blur-[4px] flex items-center justify-center p-4 animate-in fade-in duration-300"
     >
-      <div className="bg-card/95 border border-border/80 rounded-[2.5rem] max-w-sm sm:max-w-md md:max-w-xl w-full p-6 md:p-8 shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col relative overflow-hidden text-left max-h-[90vh] overflow-y-auto">
+      <div className="bg-card border border-border/80 rounded-[2.5rem] max-w-sm sm:max-w-md md:max-w-xl w-full p-6 md:p-8 shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col relative overflow-hidden text-left max-h-[90vh] overflow-y-auto">
         {/* Decorative background glow */}
         <div className="absolute -top-12 -left-12 w-32 h-32 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-12 -right-12 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />

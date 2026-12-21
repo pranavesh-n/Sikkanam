@@ -156,6 +156,8 @@ function getFromCache(key) {
   if (memoryCache.has(cleanKey)) {
     return memoryCache.get(cleanKey);
   }
+  const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+  if (isTestEnv) return null;
   const cachePath = path.join(process.cwd(), "api", "chat_cache.json");
   try {
     if (fs.existsSync(cachePath)) {
@@ -187,8 +189,10 @@ function saveToCache(normalizedQuery, reply) {
   }
   memoryCache.set(cleanKey, reply);
 
-  if (process.env.VERCEL) return;
+  if (process.env.VERCEL || process.env.VITEST || process.env.NODE_ENV === "test") return;
 
+  const isTestEnv = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+  if (isTestEnv) return null;
   const cachePath = path.join(process.cwd(), "api", "chat_cache.json");
   let cache = {};
   try {
@@ -1198,8 +1202,14 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "No valid messages found in request." });
     }
 
-    // Helper to dynamically read env vars, prioritizing project .env
+    // Helper to read env vars (process.env first; .env file fallback outside tests)
     const getEnvVar = (key) => {
+      if (process.env[key] && !process.env[key].includes("YOUR_")) {
+        return process.env[key].trim();
+      }
+      if (process.env.VITEST || process.env.NODE_ENV === "test") {
+        return undefined;
+      }
       try {
         const envPath = path.join(process.cwd(), ".env");
         if (fs.existsSync(envPath)) {
@@ -1219,9 +1229,6 @@ export default async function handler(req, res) {
         }
       } catch (err) {
         // Ignore read errors
-      }
-      if (process.env[key] && !process.env[key].includes("YOUR_")) {
-        return process.env[key].trim();
       }
       return undefined;
     };
@@ -1404,10 +1411,10 @@ ${firecrawlReport}
         "openai/gpt-oss-20b",
       ];
       for (const groqModel of groqModels) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
         try {
-          console.log(`[AI] Attempting GROQ API call with model: ${groqModel} using SIKKANAM_PLAN_API_KEY...`);
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 12000);
+          console.log(`[AI] Attempting GROQ API call with model: ${groqModel}...`);
 
           const bodyPayload = {
             model: groqModel,
@@ -1452,20 +1459,21 @@ ${firecrawlReport}
             });
           }
 
-          clearTimeout(timeoutId);
           const data = await response.json().catch(() => ({}));
+          const rawReply = data?.choices?.[0]?.message?.content;
 
-          if (response.ok && data.choices && data.choices[0] && data.choices[0].message) {
-            const rawReply = data.choices[0].message.content;
+          if (response.ok && typeof rawReply === "string" && rawReply.trim().length > 0) {
             const validatedReply = validateAndSanitizeOutput(rawReply);
             console.log(`[AI] ✅ GROQ API (${groqModel}) success`);
             saveToCache(fullNormalizedQuery, validatedReply);
             return res.status(200).json({ reply: validatedReply });
           } else {
-            console.warn(`[AI] ❌ Groq (${groqModel}) returned error:`, data?.error?.message || "Unknown error", "Status:", response.status);
+            console.warn(`[AI] ❌ Groq (${groqModel}) returned empty/error:`, data?.error?.message || "Empty or invalid response", "Status:", response.status);
           }
         } catch (err) {
           console.warn(`[AI] ❌ Groq API (${groqModel}) request failed:`, err.message);
+        } finally {
+          clearTimeout(timeoutId);
         }
       }
     }
@@ -1473,13 +1481,13 @@ ${firecrawlReport}
     // 6. Fallback to Gemini API if key is present
     if (GEMINI_API_KEY && !GEMINI_API_KEY.includes("YOUR_")) {
       const geminiModels = serverConfig.geminiModels.length > 0 ? serverConfig.geminiModels : [
-        "gemini-2.5-flash",
+        "gemini-3.5-flash",
       ];
       for (const geminiModel of geminiModels) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
         try {
           console.log(`[AI] Attempting Gemini API call (${geminiModel})...`);
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 12000);
 
           const requestBody = {
             systemInstruction: {
@@ -1508,18 +1516,10 @@ ${firecrawlReport}
             }
           );
 
-          clearTimeout(timeoutId);
           const data = await response.json().catch(() => ({}));
+          const rawReply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
-          if (
-            response.ok &&
-            data.candidates &&
-            data.candidates[0] &&
-            data.candidates[0].content &&
-            data.candidates[0].content.parts &&
-            data.candidates[0].content.parts[0]
-          ) {
-            const rawReply = data.candidates[0].content.parts[0].text;
+          if (response.ok && typeof rawReply === "string" && rawReply.trim().length > 0) {
             const validatedReply = validateAndSanitizeOutput(rawReply);
             console.log(`[AI] ✅ Gemini API (${geminiModel}) success`);
             saveToCache(fullNormalizedQuery, validatedReply);
@@ -1531,10 +1531,12 @@ ${firecrawlReport}
             console.warn(`[AI] 🛡️ Gemini API safety filter triggered on adversarial query`);
             return res.status(200).json({ reply: "Sorry, it's beyond my knowledge. Ask me some other thing related to travel." });
           } else {
-            console.warn(`[AI] ❌ Gemini (${geminiModel}) returned error:`, data?.error?.message || "Unknown error", "Status:", response.status);
+            console.warn(`[AI] ❌ Gemini (${geminiModel}) returned empty/error:`, data?.error?.message || "Empty or invalid response", "Status:", response.status);
           }
         } catch (err) {
           console.warn(`[AI] ❌ Gemini API (${geminiModel}) request failed:`, err.message);
+        } finally {
+          clearTimeout(timeoutId);
         }
       }
     }

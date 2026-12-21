@@ -334,7 +334,11 @@ function pickBestRoute(options, style) {
 async function getRoadDistanceAndStatus(fromLat, fromLng, toLat, toLng) {
   const fallbackDist = Math.round(getDistance(fromLat, fromLng, toLat, toLng) * 1.25);
   const fallbackDurationMin = Math.round((fallbackDist / 45) * 60);
-  const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=false`;
+  const coords = [fromLng, fromLat, toLng, toLat].map(Number);
+  if (coords.some((c) => !Number.isFinite(c))) {
+    return { roadDistanceKm: fallbackDist, estimatedDurationMinutes: fallbackDurationMin, routeSource: "Estimate", routeStatus: "fallback" };
+  }
+  const url = `https://router.project-osrm.org/route/v1/driving/${coords[0]},${coords[1]};${coords[2]},${coords[3]}?overview=false`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
     if (res.ok) {
@@ -1326,8 +1330,8 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
 - **Payments:** Keep cash handy for auto-rickshaws, tea stalls, and rural entry tickets.
 - **Live Weather:** Check the Sikkanam weather forecast widget for hourly rain alerts and indoor alternatives.`;
 
-    // In-memory cache for instant zero-latency repeats
-    const cacheKey = `${dest.id}_${input.days}_${input.style || "standard"}`;
+    // In-memory cache for instant zero-latency repeats (keyed by full trip parameters)
+    const cacheKey = `${dest.id}_${input.source || "unknown"}_${input.days}_${input.travellers || 1}_${input.budget || 0}_${input.style || "standard"}`;
     if (global.__sikkanamNarrativeCache && global.__sikkanamNarrativeCache.has(cacheKey)) {
       reply = global.__sikkanamNarrativeCache.get(cacheKey);
       console.log(`[AI Plan] ⚡ Served narrative instantly from memory cache for ${cacheKey}`);
@@ -1337,10 +1341,10 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
     if (!reply && GROQ_API_KEY && !GROQ_API_KEY.includes("YOUR_")) {
       const groqModels = serverConfig.groqModels.length > 0 ? serverConfig.groqModels : ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
       for (const groqModel of groqModels) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
         try {
           console.log(`[AI Plan] Attempting Groq (${groqModel}) for plan narration...`);
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 3500);
 
           const planPayload = {
             model: groqModel,
@@ -1362,10 +1366,10 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
             body: JSON.stringify(planPayload),
           });
 
-          clearTimeout(timeoutId);
           const data = await response.json().catch(() => ({}));
-          if (response.ok && data.choices && data.choices[0] && data.choices[0].message) {
-            reply = data.choices[0].message.content.trim();
+          const rawContent = data?.choices?.[0]?.message?.content;
+          if (response.ok && typeof rawContent === "string" && rawContent.trim().length > 0) {
+            reply = rawContent.trim();
             console.log(`[AI Plan] ✅ Groq (${groqModel}) plan generation success`);
             if (!global.__sikkanamNarrativeCache) global.__sikkanamNarrativeCache = new Map();
             global.__sikkanamNarrativeCache.set(cacheKey, reply);
@@ -1373,17 +1377,19 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
           }
         } catch (err) {
           console.warn(`[AI Plan] ❌ Groq (${groqModel}) failed:`, err.message);
+        } finally {
+          clearTimeout(timeoutId);
         }
       }
     }
 
     if (!reply && GEMINI_API_KEY && !GEMINI_API_KEY.includes("YOUR_")) {
-      const geminiModels = serverConfig.geminiModels.length > 0 ? serverConfig.geminiModels : ["gemini-3.0-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+      const geminiModels = serverConfig.geminiModels.length > 0 ? serverConfig.geminiModels : ["gemini-3.0-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite"];
       for (const geminiModel of geminiModels) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
         try {
           console.log(`[AI Plan] Attempting Gemini (${geminiModel}) for plan narration...`);
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 3500);
           
           const response = await fetch(
             `${serverConfig.geminiApiUrl}/${geminiModel}:generateContent`,
@@ -1405,18 +1411,11 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
             }
           );
 
-          clearTimeout(timeoutId);
           const data = await response.json().catch(() => ({}));
+          const rawContent = data?.candidates?.[0]?.content?.parts?.[0]?.text;
           
-          if (
-            response.ok &&
-            data.candidates &&
-            data.candidates[0] &&
-            data.candidates[0].content &&
-            data.candidates[0].content.parts &&
-            data.candidates[0].content.parts[0]
-          ) {
-            reply = data.candidates[0].content.parts[0].text.trim();
+          if (response.ok && typeof rawContent === "string" && rawContent.trim().length > 0) {
+            reply = rawContent.trim();
             console.log(`[AI Plan] ✅ Gemini (${geminiModel}) plan generation success`);
             if (!global.__sikkanamNarrativeCache) global.__sikkanamNarrativeCache = new Map();
             global.__sikkanamNarrativeCache.set(cacheKey, reply);
@@ -1424,6 +1423,8 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
           }
         } catch (err) {
           console.warn(`[AI Plan] ⚠️ Gemini (${geminiModel}) failed:`, err.message);
+        } finally {
+          clearTimeout(timeoutId);
         }
       }
     }

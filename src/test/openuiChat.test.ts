@@ -272,4 +272,39 @@ async function invokeChat(message: string) {
     expect(formatted).toContain("Firecrawl Live Web Findings (Parsed JSON):");
     expect(formatted).toContain('"stays"');
   });
+
+  it("falls back to the next Groq model when primary returns empty content", async () => {
+    process.env.SIKKANAM_PLAN_API_KEY = "gsk_test_key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    const calledModels: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      const body = JSON.parse(String(init?.body || "{}"));
+      if (String(url).includes("groq.com")) {
+        calledModels.push(body.model);
+        if (calledModels.length === 1) {
+          return {
+            ok: true,
+            json: async () => ({ choices: [{ message: { content: "   " } }] }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: "Madurai temples are best visited from October to March." } }],
+          }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({}) } as Response;
+    });
+
+    const { statusCode, payload } = await invokeChat("Best season to visit Madurai temples?");
+    expect(statusCode).toBe(200);
+    expect(calledModels.length).toBe(2);
+    expect(calledModels[0]).toBe("openai/gpt-oss-120b");
+    expect(calledModels[1]).toBe("openai/gpt-oss-20b");
+    expect(payload.reply).toContain("October to March");
+  });
 });
