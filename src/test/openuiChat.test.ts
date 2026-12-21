@@ -307,4 +307,106 @@ async function invokeChat(message: string) {
     expect(calledModels[1]).toBe("openai/gpt-oss-20b");
     expect(payload.reply).toContain("October to March");
   });
+
+  it("recovers from Groq HTTP 413 by retrying once with compact context instead of going offline", async () => {
+    process.env.SIKKANAM_PLAN_API_KEY = "gsk_test_key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    const payloads: Array<{ systemLen: number; hasTools: boolean; maxTokens: number }> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).includes("groq.com")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        payloads.push({
+          systemLen: String(body.messages?.[0]?.content || "").length,
+          hasTools: Boolean(body.tools),
+          maxTokens: body.max_tokens,
+        });
+        if (payloads.length === 1) {
+          return {
+            ok: false,
+            status: 413,
+            json: async () => ({ error: { message: "Request too large on TPM" } }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { content: "Day 1: Madurai Meenakshi Temple. Day 2: Rameswaram. Day 3: Thanjavur." } }],
+          }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({}) } as Response;
+    });
+
+    const { statusCode, payload } = await invokeChat("Temple trip itinerary in 3 days from Trichy");
+    expect(statusCode).toBe(200);
+    expect(payload.offline).toBeUndefined();
+    expect(payload.reply).toContain("Madurai Meenakshi Temple");
+    expect(payloads.length).toBe(2);
+    expect(payloads[1].systemLen).toBeLessThan(payloads[0].systemLen);
+    expect(payloads[1].hasTools).toBe(false);
+    expect(payloads[1].maxTokens).toBeLessThanOrEqual(1200);
+  });
+
+  it("caps long multi-turn conversation history so Groq stays under TPM limit", async () => {
+    process.env.SIKKANAM_PLAN_API_KEY = "gsk_test_key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.FIRECRAWL_API_KEY;
+    delete process.env.SCRAPEGRAPH_API_KEY;
+
+    let capturedBody: { messages?: Array<{ role: string; content: string }>; max_tokens?: number } = {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).includes("groq.com")) {
+        capturedBody = JSON.parse(String(init?.body || "{}"));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { content: "Sure, here is an updated 4-day temple plan." } }],
+          }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({}) } as Response;
+    });
+
+    const { default: handler } = await import("../../api/chat.js");
+    const longHistory = [
+      { role: "user", content: "Plan temple trip 1" },
+      { role: "assistant", content: "A".repeat(4200) },
+      { role: "user", content: "Plan temple trip 2" },
+      { role: "assistant", content: "B".repeat(4200) },
+      { role: "user", content: "Make it 4 days" },
+    ];
+    let payload: { reply?: string } = {};
+    const res = {
+      setHeader: () => res,
+      status: () => res,
+      json: (d: typeof payload) => {
+        payload = d;
+        return res;
+      },
+      end: () => res,
+    };
+
+    await handler(
+      {
+        method: "POST",
+        headers: { host: "localhost:5173", origin: "http://localhost:5173" },
+        socket: { remoteAddress: "127.0.0.1" },
+        body: { messages: longHistory },
+      },
+      res
+    );
+
+    const totalChars = (capturedBody.messages || []).reduce((sum, m) => sum + m.content.length, 0);
+    const estTokens = Math.ceil(totalChars / 4) + (capturedBody.max_tokens || 0);
+    expect(estTokens).toBeLessThan(7200);
+    expect((capturedBody.messages || []).length).toBeLessThanOrEqual(4);
+    expect(JSON.stringify(capturedBody.messages)).not.toContain("A".repeat(600));
+    expect(JSON.stringify(capturedBody.messages)).not.toContain("B".repeat(600));
+    expect(payload.reply).toContain("updated 4-day temple plan");
+  });
 });

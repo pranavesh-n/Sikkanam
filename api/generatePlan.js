@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 import { calculateTravelCostIntelligence } from "../src/lib/intelligenceEngine.ts";
 import { queryScrapeGraphLiveIntelligence, formatScrapeGraphGroundedContext } from "./_utils/scrapegraphGrounding.js";
 import { queryLiveTravelIntelligence, formatGroundedContext } from "./_utils/firecrawlGrounding.js";
-import { serverConfig } from "./_utils/config.js";
+import { serverConfig, getEnv } from "./_utils/config.js";
 import { getAllowedCorsOrigin, checkRateLimit } from "./_utils/auth.js";
 import { TARIFF_CONFIG, getDynamicHotelRates, getSeasonalMultiplier } from "./_utils/dynamicMarketRates.js";
 
@@ -1102,8 +1102,8 @@ export default async function handler(req, res) {
       budget: Math.min(10000000, Math.max(0, parsedBudget)),
       travellers: Math.min(50, Math.max(1, Math.round(parsedTravellers))),
     };
-    const GROQ_API_KEY = process.env.SIKKANAM_PLAN_API_KEY || process.env.GROQ_API_KEY;
-    const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+    const GROQ_API_KEY = getEnv("SIKKANAM_PLAN_API_KEY") || getEnv("GROQ_API_KEY");
+    const GEMINI_API_KEY = getEnv("GEMINI_API_KEY");
 
     const dests = loadDestinations();
     const srcDest = dests.find(d => d.id === input.source);
@@ -1374,6 +1374,9 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
             if (!global.__sikkanamNarrativeCache) global.__sikkanamNarrativeCache = new Map();
             global.__sikkanamNarrativeCache.set(cacheKey, reply);
             break;
+          } else {
+            console.warn(`[AI Plan] ❌ Groq (${groqModel}) HTTP ${response.status}:`, data?.error?.message || "Empty response");
+            if (response.status === 401) break;
           }
         } catch (err) {
           console.warn(`[AI Plan] ❌ Groq (${groqModel}) failed:`, err.message);
@@ -1384,7 +1387,7 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
     }
 
     if (!reply && GEMINI_API_KEY && !GEMINI_API_KEY.includes("YOUR_")) {
-      const geminiModels = serverConfig.geminiModels.length > 0 ? serverConfig.geminiModels : ["gemini-3.0-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite"];
+      const geminiModels = serverConfig.geminiModels.length > 0 ? serverConfig.geminiModels : ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
       for (const geminiModel of geminiModels) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -1420,6 +1423,9 @@ Enjoy authentic local Tamil Nadu meals. Budget food allowance is **₹${plan.bud
             if (!global.__sikkanamNarrativeCache) global.__sikkanamNarrativeCache = new Map();
             global.__sikkanamNarrativeCache.set(cacheKey, reply);
             break;
+          } else {
+            console.warn(`[AI Plan] ❌ Gemini (${geminiModel}) HTTP ${response.status}:`, data?.error?.message || "Empty response");
+            if (response.status === 401 || response.status === 403) break;
           }
         } catch (err) {
           console.warn(`[AI Plan] ⚠️ Gemini (${geminiModel}) failed:`, err.message);

@@ -32,17 +32,29 @@ function loadEnvCache() {
   return envCache;
 }
 
-// Helper to reliably read environment variables from process.env or cached .env file
+// Helper to reliably read environment variables from process.env or .env file.
+// In local dev (non-test, non-Vercel/production), prefer .env so stale OS env vars never hijack updated keys.
 export function getEnv(key, fallback = "") {
-  if (process.env[key] && !process.env[key].includes("YOUR_")) {
-    return process.env[key].trim();
+  const isTest = Boolean(process.env.VITEST || process.env.NODE_ENV === "test");
+  const isProd = Boolean(process.env.VERCEL || process.env.NODE_ENV === "production");
+  const fromProcess = process.env[key] && !process.env[key].includes("YOUR_") ? process.env[key].trim() : "";
+
+  if (isTest) {
+    return fromProcess || fallback;
   }
+
+  if (isProd) {
+    if (fromProcess) return fromProcess;
+    const cache = loadEnvCache();
+    return cache[key] || fallback;
+  }
+
   const cache = loadEnvCache();
   if (cache[key]) {
     process.env[key] = cache[key];
     return cache[key];
   }
-  return fallback;
+  return fromProcess || fallback;
 }
 
 export const serverConfig = {
@@ -59,7 +71,7 @@ export const serverConfig = {
 
   // Google Gemini AI Models & Endpoint
   geminiApiUrl: getEnv("GEMINI_API_URL", "https://generativelanguage.googleapis.com/v1beta/models"),
-  geminiModels: (getEnv("GEMINI_MODELS", "gemini-3.0-flash,gemini-3.5-flash,gemini-2.5-flash-lite"))
+  geminiModels: (getEnv("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite"))
     .split(",")
     .map(m => m.trim())
     .filter(Boolean),
