@@ -196,7 +196,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithGoogle = async () => {
     setLoading(true);
     setError(null);
+    const isStandalone = checkIsRunningStandalone();
+    const isMobile =
+      typeof navigator !== "undefined" &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
     try {
+      if (isStandalone || isMobile) {
+        await signInWithRedirect(auth, googleProvider);
+        return false;
+      }
+
       const result = await signInWithPopup(auth, googleProvider);
       await completeFirebaseLogin(result.user);
       return true;
