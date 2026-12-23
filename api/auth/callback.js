@@ -19,21 +19,31 @@ export default async function handler(req, res) {
     process.env.VERCEL_ENV === "production" ||
     process.env.VERCEL_ENV === "preview";
 
-  const clearStateCookie = serialize("oauth_state", "", {
-    httpOnly: true,
-    secure: isSecure,
-    sameSite: "lax",
-    expires: new Date(0),
-    path: "/",
-  });
+  const clearOAuthCookies = [
+    serialize("oauth_state", "", {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: "lax",
+      expires: new Date(0),
+      path: "/",
+    }),
+    serialize("oauth_verifier", "", {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: "lax",
+      expires: new Date(0),
+      path: "/",
+    }),
+  ];
 
   const cookies = parse(req.headers?.cookie || "");
   const expectedState = cookies.oauth_state;
+  const codeVerifier = cookies.oauth_verifier;
   const { code, state, error: oauthError } = req.query || {};
 
   if (typeof oauthError === "string" && oauthError.trim()) {
     console.warn("OAuth provider returned error:", oauthError);
-    res.setHeader("Set-Cookie", clearStateCookie);
+    res.setHeader("Set-Cookie", clearOAuthCookies);
     return res.redirect("/profile?auth_error=cancelled");
   }
 
@@ -44,30 +54,32 @@ export default async function handler(req, res) {
     state.length === expectedState.length &&
     crypto.timingSafeEqual(Buffer.from(state), Buffer.from(expectedState));
 
-  if (!stateValid) {
-    res.setHeader("Set-Cookie", clearStateCookie);
+  const verifierValid = typeof codeVerifier === "string" && codeVerifier.length >= 43 && codeVerifier.length <= 128;
+
+  if (!stateValid || !verifierValid) {
+    res.setHeader("Set-Cookie", clearOAuthCookies);
     return res.redirect("/profile?auth_error=invalid_state");
   }
 
   if (typeof code !== "string" || !code.trim() || code.length > 2048) {
-    res.setHeader("Set-Cookie", clearStateCookie);
+    res.setHeader("Set-Cookie", clearOAuthCookies);
     return res.redirect("/profile?auth_error=missing_code");
   }
 
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     console.error("OAuth Callback Error: missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET.");
-    res.setHeader("Set-Cookie", clearStateCookie);
+    res.setHeader("Set-Cookie", clearOAuthCookies);
     return res.redirect("/profile?auth_error=not_configured");
   }
 
   const redirectUri = getValidatedOAuthRedirectUri(req);
   if (!redirectUri) {
-    res.setHeader("Set-Cookie", clearStateCookie);
+    res.setHeader("Set-Cookie", clearOAuthCookies);
     return res.redirect("/profile?auth_error=invalid_host");
   }
 
   try {
-    // 1. Exchange authorization code for access token
+    // 1. Exchange authorization code + PKCE verifier for access token
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: {
@@ -75,6 +87,7 @@ export default async function handler(req, res) {
       },
       body: new URLSearchParams({
         code: code.trim(),
+        code_verifier: codeVerifier,
         client_id: process.env.GOOGLE_CLIENT_ID,
         client_secret: process.env.GOOGLE_CLIENT_SECRET,
         redirect_uri: redirectUri,
@@ -87,7 +100,7 @@ export default async function handler(req, res) {
 
     if (!tokenResponse.ok || tokenData.error || !tokenData.access_token) {
       console.warn("OAuth token exchange error:", tokenData.error || tokenResponse.status);
-      res.setHeader("Set-Cookie", clearStateCookie);
+      res.setHeader("Set-Cookie", clearOAuthCookies);
       return res.redirect("/profile?auth_error=token_exchange");
     }
 
@@ -105,7 +118,7 @@ export default async function handler(req, res) {
 
     if (!userResponse.ok || userData.error || !userData.email || userData.verified_email !== true) {
       console.warn("OAuth userinfo error or unverified email:", userData.error?.message || userData.error || userResponse.status);
-      res.setHeader("Set-Cookie", clearStateCookie);
+      res.setHeader("Set-Cookie", clearOAuthCookies);
       return res.redirect("/profile?auth_error=unverified_email");
     }
 
@@ -117,16 +130,16 @@ export default async function handler(req, res) {
     // 3. Create anti-hijacking JWT bound to client device from Google's verified identity
     const token = signToken({ id, email, name, avatar: picture }, "30d", req);
 
-    // 4. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state cookie
+    // 4. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state/verifier cookies
     const cookie = createSessionCookie(token);
 
-    res.setHeader("Set-Cookie", [clearStateCookie, cookie]);
+    res.setHeader("Set-Cookie", [...clearOAuthCookies, cookie]);
 
     // 5. Redirect client back to frontend /profile route
     return res.redirect("/profile?auth=success");
   } catch (error) {
     console.error("OAuth Callback Error:", error?.message || error);
-    res.setHeader("Set-Cookie", clearStateCookie);
+    res.setHeader("Set-Cookie", clearOAuthCookies);
     return res.redirect("/profile?auth_error=server_error");
   }
 }

@@ -3,6 +3,7 @@ import * as auth from "../../api/_utils/auth.js";
 import meHandler from "../../api/auth/me.js";
 import loginHandler from "../../api/auth/login.js";
 import callbackHandler from "../../api/auth/callback.js";
+import googleHandler from "../../api/auth/google.js";
 
 function createMockRes() {
   return {
@@ -22,9 +23,14 @@ function createMockRes() {
       this.body = data;
       return this;
     },
-    redirect(url: string) {
-      this.statusCode = 307;
-      this.redirectUrl = url;
+    redirect(codeOrUrl: number | string, maybeUrl?: string) {
+      if (typeof codeOrUrl === "number") {
+        this.statusCode = codeOrUrl;
+        this.redirectUrl = maybeUrl;
+      } else {
+        this.statusCode = 307;
+        this.redirectUrl = codeOrUrl;
+      }
       return this;
     },
     end() {
@@ -171,19 +177,31 @@ describe("Auth Session Persistence", () => {
       cancelledRes
     );
     expect(cancelledRes.redirectUrl).toBe("/profile?auth_error=cancelled");
-    expect(String(cancelledRes.headers["Set-Cookie"])).toContain("oauth_state=;");
+    expect((cancelledRes.headers["Set-Cookie"] as string[]).some((c) => c.startsWith("oauth_state=;"))).toBe(true);
+    expect((cancelledRes.headers["Set-Cookie"] as string[]).some((c) => c.startsWith("oauth_verifier=;"))).toBe(true);
 
     const invalidStateRes = createMockRes();
     await callbackHandler(
       {
         method: "GET",
-        headers: { host: "sikkanam.vercel.app", cookie: "oauth_state=expected" },
+        headers: { host: "sikkanam.vercel.app", cookie: "oauth_state=expected; oauth_verifier=" + "a".repeat(43) },
         query: { code: "abc", state: "wrong" },
       },
       invalidStateRes
     );
     expect(invalidStateRes.redirectUrl).toBe("/profile?auth_error=invalid_state");
-    expect(String(invalidStateRes.headers["Set-Cookie"])).toContain("oauth_state=;");
+    expect((invalidStateRes.headers["Set-Cookie"] as string[]).some((c) => c.startsWith("oauth_state=;"))).toBe(true);
+
+    const missingVerifierRes = createMockRes();
+    await callbackHandler(
+      {
+        method: "GET",
+        headers: { host: "sikkanam.vercel.app", cookie: "oauth_state=expected" },
+        query: { code: "abc", state: "expected" },
+      },
+      missingVerifierRes
+    );
+    expect(missingVerifierRes.redirectUrl).toBe("/profile?auth_error=invalid_state");
   });
 
   it("issues a session cookie and redirects to /profile?auth=success from /api/auth/callback without a users table", async () => {
@@ -217,7 +235,7 @@ describe("Auth Session Persistence", () => {
           method: "GET",
           headers: {
             host: "sikkanam.vercel.app",
-            cookie: "oauth_state=validstate",
+            cookie: "oauth_state=validstate; oauth_verifier=" + "v".repeat(43),
             "user-agent": "Mozilla/5.0 Chrome/132.0.0.0",
             "accept-language": "en-US",
           },
@@ -230,12 +248,42 @@ describe("Auth Session Persistence", () => {
       const setCookies = res.headers["Set-Cookie"] as string[];
       expect(Array.isArray(setCookies)).toBe(true);
       expect(setCookies.some((c) => c.startsWith("token="))).toBe(true);
+      expect(setCookies.some((c) => c.startsWith("oauth_verifier=;"))).toBe(true);
+      const tokenBody = String((vi.mocked(globalThis.fetch).mock.calls[0]?.[1] as RequestInit)?.body || "");
+      expect(tokenBody).toContain("code_verifier=" + "v".repeat(43));
     } finally {
       vi.restoreAllMocks();
       if (prevId === undefined) delete process.env.GOOGLE_CLIENT_ID;
       else process.env.GOOGLE_CLIENT_ID = prevId;
       if (prevSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
       else process.env.GOOGLE_CLIENT_SECRET = prevSecret;
+    }
+  });
+
+  it("initiates PKCE S256 OAuth in /api/auth/google with HttpOnly state and verifier cookies", async () => {
+    const prevId = process.env.GOOGLE_CLIENT_ID;
+    process.env.GOOGLE_CLIENT_ID = "test-client-id";
+    try {
+      const res = createMockRes();
+      await googleHandler(
+        {
+          method: "GET",
+          headers: { host: "sikkanam.vercel.app" },
+        },
+        res
+      );
+      expect(res.statusCode).toBe(302);
+      expect(res.redirectUrl).toContain("accounts.google.com/o/oauth2/v2/auth");
+      expect(res.redirectUrl).toContain("code_challenge_method=S256");
+      expect(res.redirectUrl).toContain("code_challenge=");
+      expect(res.redirectUrl).toContain("prompt=select_account");
+      const setCookies = res.headers["Set-Cookie"] as string[];
+      expect(Array.isArray(setCookies)).toBe(true);
+      expect(setCookies.some((c) => c.startsWith("oauth_state=") && c.includes("HttpOnly"))).toBe(true);
+      expect(setCookies.some((c) => c.startsWith("oauth_verifier=") && c.includes("HttpOnly"))).toBe(true);
+    } finally {
+      if (prevId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+      else process.env.GOOGLE_CLIENT_ID = prevId;
     }
   });
 });

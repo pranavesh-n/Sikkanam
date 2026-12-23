@@ -146,14 +146,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithGoogle = async () => {
     setLoading(true);
     setError(null);
-    const isStandalone = checkIsRunningStandalone();
-    const isMobile =
-      typeof navigator !== "undefined" &&
-      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     const isLocalhost =
       typeof window !== "undefined" &&
       (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-    const startedAt = Date.now();
 
     const startFirstPartyOAuth = () => {
       if (typeof window === "undefined") return false;
@@ -163,8 +158,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      // Mobile browsers & standalone PWAs use first-party OAuth directly (no popup / no 3P storage issues)
-      if ((isStandalone || isMobile) && !isLocalhost) {
+      // Production: always use first-party OAuth 2.0 + PKCE (immune to extensions, popups, mobile/PWA ITP)
+      if (!isLocalhost) {
         return startFirstPartyOAuth();
       }
 
@@ -221,17 +216,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return true;
     } catch (err: any) {
       const code = err?.code || "";
-      const instantPopupClose = code === "auth/popup-closed-by-user" && Date.now() - startedAt < 1500;
-      if (
-        !isLocalhost &&
-        (code === "auth/popup-blocked" ||
-          code === "auth/operation-not-supported-in-this-environment" ||
-          code === "auth/internal-error" ||
-          code === "auth/network-request-failed" ||
-          instantPopupClose)
-      ) {
-        return startFirstPartyOAuth();
-      }
       console.error("Google sign-in error:", err);
       const message =
         code === "auth/popup-closed-by-user"

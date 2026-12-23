@@ -27,6 +27,8 @@ export default async function handler(req, res) {
 
     const rootUrl = "https://accounts.google.com/o/oauth2/v2/auth";
     const state = crypto.randomBytes(16).toString("hex");
+    const codeVerifier = crypto.randomBytes(32).toString("base64url");
+    const codeChallenge = crypto.createHash("sha256").update(codeVerifier).digest("base64url");
     const isSecure =
       process.env.NODE_ENV === "production" ||
       process.env.VERCEL_ENV === "production" ||
@@ -35,29 +37,33 @@ export default async function handler(req, res) {
     const options = {
       redirect_uri: redirectUri,
       client_id: process.env.GOOGLE_CLIENT_ID,
-      access_type: "offline",
+      access_type: "online",
       response_type: "code",
       prompt: "select_account",
       state,
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256",
       scope: [
         "https://www.googleapis.com/auth/userinfo.profile",
         "https://www.googleapis.com/auth/userinfo.email"
       ].join(" ")
     };
 
-    res.setHeader(
-      "Set-Cookie",
-      serialize("oauth_state", state, {
-        httpOnly: true,
-        secure: isSecure,
-        sameSite: "lax",
-        maxAge: 60 * 10,
-        path: "/",
-      })
-    );
+    const cookieOpts = {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: "lax",
+      maxAge: 60 * 10,
+      path: "/",
+    };
+
+    res.setHeader("Set-Cookie", [
+      serialize("oauth_state", state, cookieOpts),
+      serialize("oauth_verifier", codeVerifier, cookieOpts),
+    ]);
 
     const qs = new URLSearchParams(options).toString();
-    return res.redirect(`${rootUrl}?${qs}`);
+    return res.redirect(302, `${rootUrl}?${qs}`);
   } catch (error) {
     console.error("OAuth Init Error:", error?.message || error);
     return res.status(500).json({ error: "Internal Server Error" });
