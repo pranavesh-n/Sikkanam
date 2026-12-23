@@ -22,23 +22,32 @@ interface AppLockContextType {
 
 const AppLockContext = createContext<AppLockContextType | undefined>(undefined);
 
-const LOCAL_STORAGE_ENABLED = "sikkanam_applock_enabled";
-const LOCAL_STORAGE_PIN = "sikkanam_applock_pin";
-const LOCAL_STORAGE_FAILED = "sikkanam_applock_failed_attempts";
-const LOCAL_STORAGE_LOCKED_UNTIL = "sikkanam_applock_locked_until";
-const LOCAL_STORAGE_LEAVE_TIME = "sikkanam_applock_leave_time";
-
 const BACKGROUND_LOCK_TIMEOUT_MS = 35 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_COOLDOWN_MS = 30 * 1000;
 
+const getUserScope = (u: any): string => {
+  const raw = u?._id || u?.id || u?.uid || u?.email || auth.currentUser?.uid || auth.currentUser?.email;
+  if (!raw) return "";
+  return String(raw).toLowerCase().replace(/[.#$/[\]]/g, "_");
+};
+
+const getScopedKeys = (scope: string) => ({
+  enabled: `sikkanam_applock_enabled:${scope}`,
+  pin: `sikkanam_applock_pin:${scope}`,
+  failed: `sikkanam_applock_failed_attempts:${scope}`,
+  lockedUntil: `sikkanam_applock_locked_until:${scope}`,
+  leaveTime: `sikkanam_applock_leave_time:${scope}`,
+  unlockedSession: `sikkanam_applock_unlocked_session:${scope}`,
+});
+
 const getUserKeys = (u: any): string[] => {
   const keys: string[] = [];
-  const uid = auth.currentUser?.uid || u?._id || u?.uid || u?.id;
+  const uid = u?._id || u?.id || u?.uid || auth.currentUser?.uid;
   if (uid) keys.push(String(uid).replace(/[.#$/[\]]/g, "_"));
-  const email = auth.currentUser?.email || u?.email;
+  const email = u?.email || auth.currentUser?.email;
   if (email) {
-    const emailKey = String(email).replace(/[.#$/[\]]/g, "_");
+    const emailKey = String(email).toLowerCase().replace(/[.#$/[\]]/g, "_");
     if (!keys.includes(emailKey)) keys.push(emailKey);
   }
   return keys;
@@ -48,39 +57,10 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const { user, authReady, explicitLogin } = useAuth();
   const { step } = useOnboarding();
 
-  const [isLockEnabled, setIsLockEnabled] = useState<boolean>(() => {
-    try {
-      const isStandalone = checkIsRunningStandalone();
-      const isExplicitInSession = typeof window !== "undefined" && sessionStorage.getItem("sikkanam_explicit_login") === "true";
-      if (!isStandalone && !isExplicitInSession) return false;
-      return localStorage.getItem(LOCAL_STORAGE_ENABLED) === "true";
-    } catch (e) {
-      return false;
-    }
-  });
-  const [isLocked, setIsLocked] = useState<boolean>(() => {
-    try {
-      const isStandalone = checkIsRunningStandalone();
-      const isExplicitInSession = typeof window !== "undefined" && sessionStorage.getItem("sikkanam_explicit_login") === "true";
-      if (!isStandalone && !isExplicitInSession) return false;
-      return localStorage.getItem(LOCAL_STORAGE_ENABLED) === "true";
-    } catch (e) {
-      return false;
-    }
-  });
-
-  const [failedAttempts, setFailedAttempts] = useState<number>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_FAILED);
-    return saved ? parseInt(saved, 10) : 0;
-  });
-  const [lockedUntil, setLockedUntil] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_LOCKED_UNTIL);
-      return saved ? parseInt(saved, 10) : 0;
-    } catch {
-      return 0;
-    }
-  });
+  const [isLockEnabled, setIsLockEnabled] = useState<boolean>(false);
+  const [isLocked, setIsLocked] = useState<boolean>(false);
+  const [failedAttempts, setFailedAttempts] = useState<number>(0);
+  const [lockedUntil, setLockedUntil] = useState<number>(0);
 
   const activeUser = user || (auth.currentUser ? {
     _id: auth.currentUser.uid,
@@ -88,38 +68,49 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
     email: auth.currentUser.email || "",
     name: auth.currentUser.displayName || ""
   } : null);
-
-  const isAppInstalled = Boolean(checkIsRunningStandalone() || (typeof window !== "undefined" && localStorage.getItem("sikkanam_pwa_installed") === "true"));
+  const userScope = getUserScope(activeUser);
 
   // Lock works across Mobile PWA, PC PWA, and Web Browsers whenever a logged-in Google user enables PIN passcode lock
   const effectiveLockEnabled = Boolean(authReady && user && explicitLogin && isLockEnabled);
   const effectiveIsLocked = Boolean(authReady && user && explicitLogin && isLocked && step === "NONE");
 
-  // Preserve and restore lock state once auth is ready
+  // Restore lock state strictly from the current user's isolated storage scope
   useEffect(() => {
     if (!authReady) return;
-    if (!user || !explicitLogin) {
+    if (!user || !explicitLogin || !userScope) {
       setIsLocked(false);
       setIsLockEnabled(false);
-      sessionStorage.removeItem("sikkanam_applock_unlocked_session");
-    } else {
-      const savedEnabled = localStorage.getItem(LOCAL_STORAGE_ENABLED) === "true";
-      if (savedEnabled) {
-        setIsLockEnabled(true);
-        const isUnlockedSession = sessionStorage.getItem("sikkanam_applock_unlocked_session") === "true";
-        if (!isUnlockedSession) {
-          setIsLocked(true);
-        }
-      }
+      setFailedAttempts(0);
+      setLockedUntil(0);
+      return;
     }
-  }, [authReady, user, explicitLogin]);
 
-  // Real-time synchronization with Cloud Firestore across all device keys (UID & Gmail)
+    const keys = getScopedKeys(userScope);
+    const savedEnabled = localStorage.getItem(keys.enabled) === "true";
+    const savedPin = localStorage.getItem(keys.pin);
+    const savedFailed = parseInt(localStorage.getItem(keys.failed) || "0", 10);
+    const savedLockedUntil = parseInt(localStorage.getItem(keys.lockedUntil) || "0", 10);
+
+    setFailedAttempts(Number.isFinite(savedFailed) ? savedFailed : 0);
+    setLockedUntil(Number.isFinite(savedLockedUntil) ? savedLockedUntil : 0);
+
+    if (savedEnabled && savedPin) {
+      setIsLockEnabled(true);
+      const isUnlockedSession = sessionStorage.getItem(keys.unlockedSession) === "true";
+      setIsLocked(!isUnlockedSession);
+    } else {
+      setIsLockEnabled(false);
+      setIsLocked(false);
+    }
+  }, [authReady, user, explicitLogin, userScope]);
+
+  // Real-time synchronization with Cloud Firestore strictly for this user's own document
   useEffect(() => {
-    if (!authReady || !user || !explicitLogin) return;
-    const uid = auth.currentUser?.uid || user._id;
+    if (!authReady || !user || !explicitLogin || !userScope) return;
+    const uid = user._id || (user as any).id || auth.currentUser?.uid;
     if (!uid) return;
 
+    const keys = getScopedKeys(userScope);
     const primaryRef = doc(db, "usersettings", String(uid).replace(/[.#$/[\]]/g, "_"));
     const unsub = onSnapshot(
       primaryRef,
@@ -128,24 +119,25 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const data = docSnap.data();
           if (typeof data.appLockEnabled === "boolean") {
             setIsLockEnabled(data.appLockEnabled);
-            localStorage.setItem(LOCAL_STORAGE_ENABLED, data.appLockEnabled ? "true" : "false");
+            localStorage.setItem(keys.enabled, data.appLockEnabled ? "true" : "false");
             if (data.appLockPinHash) {
-              localStorage.setItem(LOCAL_STORAGE_PIN, data.appLockPinHash);
+              localStorage.setItem(keys.pin, data.appLockPinHash);
             }
             if (data.appLockEnabled) {
-              const isUnlockedSession = sessionStorage.getItem("sikkanam_applock_unlocked_session") === "true";
+              const isUnlockedSession = sessionStorage.getItem(keys.unlockedSession) === "true";
               if (!isUnlockedSession) {
                 setIsLocked(true);
               }
             } else {
               setIsLocked(false);
-              sessionStorage.removeItem("sikkanam_applock_unlocked_session");
+              localStorage.removeItem(keys.pin);
+              sessionStorage.removeItem(keys.unlockedSession);
             }
           }
         } else {
-          // Check local fallback to seed cloud if missing
-          const localEnabled = localStorage.getItem(LOCAL_STORAGE_ENABLED) === "true";
-          const localPin = localStorage.getItem(LOCAL_STORAGE_PIN);
+          // Only seed cloud from THIS user's own scoped localStorage (never another account's)
+          const localEnabled = localStorage.getItem(keys.enabled) === "true";
+          const localPin = localStorage.getItem(keys.pin);
           if (localEnabled && localPin) {
             setDoc(
               primaryRef,
@@ -168,30 +160,32 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
 
     return () => unsub();
-  }, [authReady, user, explicitLogin]);
+  }, [authReady, user, explicitLogin, userScope]);
 
   useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_FAILED, failedAttempts.toString());
-  }, [failedAttempts]);
+    if (!userScope) return;
+    localStorage.setItem(getScopedKeys(userScope).failed, failedAttempts.toString());
+  }, [failedAttempts, userScope]);
 
   // Standard Security Architecture: Lock ONLY when user is logged in, explicit, and leaves app for >= 35s
   useEffect(() => {
-    if (!effectiveLockEnabled) return;
+    if (!effectiveLockEnabled || !userScope) return;
+    const keys = getScopedKeys(userScope);
 
     const recordLeaveTime = () => {
-      localStorage.setItem(LOCAL_STORAGE_LEAVE_TIME, Date.now().toString());
+      localStorage.setItem(keys.leaveTime, Date.now().toString());
     };
 
     const checkReturnTime = () => {
-      const leaveTimeStr = localStorage.getItem(LOCAL_STORAGE_LEAVE_TIME);
+      const leaveTimeStr = localStorage.getItem(keys.leaveTime);
       if (leaveTimeStr) {
         const leaveTime = parseInt(leaveTimeStr, 10);
         const elapsed = Date.now() - leaveTime;
         if (elapsed >= BACKGROUND_LOCK_TIMEOUT_MS) {
           setIsLocked(true);
-          sessionStorage.removeItem("sikkanam_applock_unlocked_session");
+          sessionStorage.removeItem(keys.unlockedSession);
         }
-        localStorage.removeItem(LOCAL_STORAGE_LEAVE_TIME);
+        localStorage.removeItem(keys.leaveTime);
       }
     };
 
@@ -220,27 +214,31 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       window.removeEventListener("pagehide", handlePageHide);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [effectiveLockEnabled]);
+  }, [effectiveLockEnabled, userScope]);
 
   const setupPasscode = async (pin: string): Promise<boolean> => {
     const currentUserObj = activeUser || auth.currentUser;
-    if (!currentUserObj || !explicitLogin) {
+    const scope = getUserScope(currentUserObj);
+    if (!currentUserObj || !explicitLogin || !scope) {
       toast.error("Please sign in with Google first to enable App Lock");
       return false;
     }
     if (pin.length !== 4) return false;
     try {
+      const keys = getScopedKeys(scope);
       const hashed = await hashPin(pin);
-      localStorage.setItem(LOCAL_STORAGE_PIN, hashed);
+      localStorage.setItem(keys.pin, hashed);
+      localStorage.setItem(keys.enabled, "true");
+      sessionStorage.setItem(keys.unlockedSession, "true");
       setIsLockEnabled(true);
       setIsLocked(false);
       setFailedAttempts(0);
       setLockedUntil(0);
-      localStorage.removeItem(LOCAL_STORAGE_LOCKED_UNTIL);
+      localStorage.removeItem(keys.lockedUntil);
 
-      // Real-time Cloud Sync to Cloud Firestore
+      // Real-time Cloud Sync to Cloud Firestore strictly for this user
       const anyUser = currentUserObj as any;
-      const uid = auth.currentUser?.uid || anyUser?.uid || anyUser?._id || anyUser?.id;
+      const uid = anyUser?._id || anyUser?.id || anyUser?.uid || auth.currentUser?.uid;
       if (uid) {
         await setDoc(
           doc(db, "usersettings", String(uid).replace(/[.#$/[\]]/g, "_")),
@@ -255,11 +253,10 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ).catch((err) => console.warn("Cloud Firestore write error:", err));
       }
 
-      // Secondary write to email key if permitted
       const email = currentUserObj.email;
       if (email) {
         setDoc(
-          doc(db, "usersettings", String(email).replace(/[.#$/[\]]/g, "_")),
+          doc(db, "usersettings", String(email).toLowerCase().replace(/[.#$/[\]]/g, "_")),
           {
             userId: uid,
             email,
@@ -280,6 +277,8 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const verifyPasscode = async (pin: string): Promise<boolean> => {
+    if (!userScope) return false;
+    const keys = getScopedKeys(userScope);
     const now = Date.now();
     if (lockedUntil > now) {
       const remainingSec = Math.ceil((lockedUntil - now) / 1000);
@@ -287,7 +286,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return false;
     }
 
-    const savedHash = localStorage.getItem(LOCAL_STORAGE_PIN);
+    const savedHash = localStorage.getItem(keys.pin);
     if (!savedHash) return false;
 
     const isMatch = await verifyPinHash(pin, savedHash);
@@ -295,9 +294,9 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setIsLocked(false);
       setFailedAttempts(0);
       setLockedUntil(0);
-      localStorage.removeItem(LOCAL_STORAGE_LOCKED_UNTIL);
-      localStorage.removeItem(LOCAL_STORAGE_LEAVE_TIME);
-      sessionStorage.setItem("sikkanam_applock_unlocked_session", "true");
+      localStorage.removeItem(keys.lockedUntil);
+      localStorage.removeItem(keys.leaveTime);
+      sessionStorage.setItem(keys.unlockedSession, "true");
       return true;
     } else {
       const newAttempts = failedAttempts + 1;
@@ -305,7 +304,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (newAttempts >= MAX_FAILED_ATTEMPTS) {
         const until = Date.now() + LOCKOUT_COOLDOWN_MS;
         setLockedUntil(until);
-        localStorage.setItem(LOCAL_STORAGE_LOCKED_UNTIL, until.toString());
+        localStorage.setItem(keys.lockedUntil, until.toString());
         toast.error("Too many failed attempts. Locked for 30 seconds.");
       }
       return false;
@@ -313,20 +312,24 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const disableAppLock = () => {
-    localStorage.removeItem(LOCAL_STORAGE_LEAVE_TIME);
-    localStorage.removeItem(LOCAL_STORAGE_PIN);
-    localStorage.setItem(LOCAL_STORAGE_ENABLED, "false");
-    sessionStorage.removeItem("sikkanam_applock_unlocked_session");
+    const currentUserObj = activeUser || auth.currentUser;
+    const scope = getUserScope(currentUserObj);
+    if (scope) {
+      const keys = getScopedKeys(scope);
+      localStorage.removeItem(keys.leaveTime);
+      localStorage.removeItem(keys.pin);
+      localStorage.setItem(keys.enabled, "false");
+      sessionStorage.removeItem(keys.unlockedSession);
+      localStorage.removeItem(keys.lockedUntil);
+    }
     setIsLockEnabled(false);
     setIsLocked(false);
     setFailedAttempts(0);
     setLockedUntil(0);
-    localStorage.removeItem(LOCAL_STORAGE_LOCKED_UNTIL);
 
-    const currentUserObj = activeUser || auth.currentUser;
     if (currentUserObj) {
       const anyUser = currentUserObj as any;
-      const uid = auth.currentUser?.uid || anyUser?.uid || anyUser?._id || anyUser?.id;
+      const uid = anyUser?._id || anyUser?.id || anyUser?.uid || auth.currentUser?.uid;
       if (uid) {
         setDoc(
           doc(db, "usersettings", String(uid).replace(/[.#$/[\]]/g, "_")),
@@ -342,7 +345,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const email = currentUserObj.email;
       if (email) {
         setDoc(
-          doc(db, "usersettings", String(email).replace(/[.#$/[\]]/g, "_")),
+          doc(db, "usersettings", String(email).toLowerCase().replace(/[.#$/[\]]/g, "_")),
           {
             appLockEnabled: false,
             appLockPinHash: "",
@@ -357,8 +360,8 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const lockApp = () => {
-    if (effectiveLockEnabled) {
-      sessionStorage.removeItem("sikkanam_applock_unlocked_session");
+    if (effectiveLockEnabled && userScope) {
+      sessionStorage.removeItem(getScopedKeys(userScope).unlockedSession);
       setIsLocked(true);
     }
   };
@@ -367,25 +370,33 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIsLocked(false);
     setFailedAttempts(0);
     setLockedUntil(0);
-    localStorage.removeItem(LOCAL_STORAGE_LOCKED_UNTIL);
-    localStorage.removeItem(LOCAL_STORAGE_LEAVE_TIME);
-    sessionStorage.setItem("sikkanam_applock_unlocked_session", "true");
+    if (userScope) {
+      const keys = getScopedKeys(userScope);
+      localStorage.removeItem(keys.lockedUntil);
+      localStorage.removeItem(keys.leaveTime);
+      sessionStorage.setItem(keys.unlockedSession, "true");
+    }
   };
 
   const resetAppLock = () => {
-    localStorage.removeItem(LOCAL_STORAGE_LEAVE_TIME);
-    localStorage.removeItem(LOCAL_STORAGE_PIN);
-    localStorage.setItem(LOCAL_STORAGE_ENABLED, "false");
+    const currentUserObj = activeUser || auth.currentUser;
+    const scope = getUserScope(currentUserObj);
+    if (scope) {
+      const keys = getScopedKeys(scope);
+      localStorage.removeItem(keys.leaveTime);
+      localStorage.removeItem(keys.pin);
+      localStorage.setItem(keys.enabled, "false");
+      sessionStorage.removeItem(keys.unlockedSession);
+      localStorage.removeItem(keys.lockedUntil);
+    }
     setIsLockEnabled(false);
     setIsLocked(false);
     setFailedAttempts(0);
     setLockedUntil(0);
-    localStorage.removeItem(LOCAL_STORAGE_LOCKED_UNTIL);
 
-    const currentUserObj = activeUser || auth.currentUser;
     if (currentUserObj) {
-      const keys = getUserKeys(currentUserObj);
-      for (const key of keys) {
+      const docKeys = getUserKeys(currentUserObj);
+      for (const key of docKeys) {
         setDoc(
           doc(db, "usersettings", key),
           {

@@ -146,13 +146,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem("sikkanam_welcome_auth_dismissed", "true");
       } catch (e) {}
 
-      // Multi-device Cloud Logout Sync to Firestore usersettings across UID and Gmail keys
+      // Multi-device Cloud Logout Sync to Firestore usersettings across active user's UID and email keys
       const keys: string[] = [];
-      const uid = auth.currentUser?.uid || user?._id;
+      const uid = user?._id || (user as any)?.id || auth.currentUser?.uid;
       if (uid) keys.push(String(uid).replace(/[.#$/[\]]/g, "_"));
-      const email = auth.currentUser?.email || user?.email;
+      const email = user?.email || auth.currentUser?.email;
       if (email) {
-        const emailKey = String(email).replace(/[.#$/[\]]/g, "_");
+        const emailKey = String(email).toLowerCase().replace(/[.#$/[\]]/g, "_");
         if (!keys.includes(emailKey)) keys.push(emailKey);
       }
 
@@ -187,11 +187,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!authReady || !user || !explicitLogin) return;
     const keys: string[] = [];
-    const uid = auth.currentUser?.uid || user._id;
+    const uid = user._id || (user as any).id || auth.currentUser?.uid;
     if (uid) keys.push(String(uid).replace(/[.#$/[\]]/g, "_"));
-    const email = auth.currentUser?.email || user.email;
+    const email = user.email || auth.currentUser?.email;
     if (email) {
-      const emailKey = String(email).replace(/[.#$/[\]]/g, "_");
+      const emailKey = String(email).toLowerCase().replace(/[.#$/[\]]/g, "_");
       if (!keys.includes(emailKey)) keys.push(emailKey);
     }
     if (keys.length === 0) return;

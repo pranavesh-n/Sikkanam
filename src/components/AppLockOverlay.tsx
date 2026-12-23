@@ -102,9 +102,14 @@ export const AppLockOverlay: React.FC = () => {
     };
   }, [isLocked, showResetModal, handleKeyPress, handleDelete]);
 
-  // Check if App Lock is enabled in local storage
+  // Check if App Lock is enabled in the current user's isolated local storage scope
   const isRunningStandalone = checkIsRunningStandalone();
-  const isAppLockSaved = typeof window !== "undefined" && localStorage.getItem("sikkanam_applock_enabled") === "true";
+  const userScopeRaw = user?._id || (user as any)?.id || user?.email || "";
+  const userScope = userScopeRaw ? String(userScopeRaw).toLowerCase().replace(/[.#$/[\]]/g, "_") : "";
+  const isAppLockSaved =
+    typeof window !== "undefined" &&
+    Boolean(userScope) &&
+    localStorage.getItem(`sikkanam_applock_enabled:${userScope}`) === "true";
 
   if (typeof window === "undefined") return null;
 
