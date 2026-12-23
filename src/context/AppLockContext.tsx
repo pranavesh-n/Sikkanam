@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { hashPin, verifyPinHash } from "@/lib/passcode";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboarding } from "@/context/OnboardingContext";
@@ -61,6 +61,8 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
   const [lockedUntil, setLockedUntil] = useState<number>(0);
+  // In-memory only so every page refresh or cold start requires the PIN again
+  const unlockedScopeRef = useRef<string>("");
 
   const activeUser = user || (auth.currentUser ? {
     _id: auth.currentUser.uid,
@@ -78,6 +80,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     if (!authReady) return;
     if (!user || !explicitLogin || !userScope) {
+      unlockedScopeRef.current = "";
       setIsLocked(false);
       setIsLockEnabled(false);
       setFailedAttempts(0);
@@ -96,8 +99,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (savedEnabled && savedPin) {
       setIsLockEnabled(true);
-      const isUnlockedSession = sessionStorage.getItem(keys.unlockedSession) === "true";
-      setIsLocked(!isUnlockedSession);
+      setIsLocked(unlockedScopeRef.current !== userScope);
     } else {
       setIsLockEnabled(false);
       setIsLocked(false);
@@ -124,11 +126,11 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
               localStorage.setItem(keys.pin, data.appLockPinHash);
             }
             if (data.appLockEnabled) {
-              const isUnlockedSession = sessionStorage.getItem(keys.unlockedSession) === "true";
-              if (!isUnlockedSession) {
+              if (unlockedScopeRef.current !== userScope) {
                 setIsLocked(true);
               }
             } else {
+              unlockedScopeRef.current = "";
               setIsLocked(false);
               localStorage.removeItem(keys.pin);
               sessionStorage.removeItem(keys.unlockedSession);
@@ -148,8 +150,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   localStorage.setItem(keys.enabled, "true");
                   localStorage.setItem(keys.pin, emailData.appLockPinHash);
                   setIsLockEnabled(true);
-                  const isUnlockedSession = sessionStorage.getItem(keys.unlockedSession) === "true";
-                  if (!isUnlockedSession) setIsLocked(true);
+                  if (unlockedScopeRef.current !== userScope) setIsLocked(true);
                   setDoc(
                     primaryRef,
                     {
@@ -208,6 +209,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const leaveTime = parseInt(leaveTimeStr, 10);
         const elapsed = Date.now() - leaveTime;
         if (elapsed >= BACKGROUND_LOCK_TIMEOUT_MS) {
+          unlockedScopeRef.current = "";
           setIsLocked(true);
           sessionStorage.removeItem(keys.unlockedSession);
         }
@@ -255,6 +257,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const hashed = await hashPin(pin);
       localStorage.setItem(keys.pin, hashed);
       localStorage.setItem(keys.enabled, "true");
+      unlockedScopeRef.current = scope;
       sessionStorage.setItem(keys.unlockedSession, "true");
       setIsLockEnabled(true);
       setIsLocked(false);
@@ -317,6 +320,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const isMatch = await verifyPinHash(pin, savedHash);
     if (isMatch) {
+      unlockedScopeRef.current = userScope;
       setIsLocked(false);
       setFailedAttempts(0);
       setLockedUntil(0);
@@ -348,6 +352,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
       sessionStorage.removeItem(keys.unlockedSession);
       localStorage.removeItem(keys.lockedUntil);
     }
+    unlockedScopeRef.current = "";
     setIsLockEnabled(false);
     setIsLocked(false);
     setFailedAttempts(0);
@@ -387,12 +392,14 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const lockApp = () => {
     if (effectiveLockEnabled && userScope) {
+      unlockedScopeRef.current = "";
       sessionStorage.removeItem(getScopedKeys(userScope).unlockedSession);
       setIsLocked(true);
     }
   };
 
   const unlockApp = () => {
+    if (userScope) unlockedScopeRef.current = userScope;
     setIsLocked(false);
     setFailedAttempts(0);
     setLockedUntil(0);
@@ -405,6 +412,7 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const resetAppLock = () => {
+    unlockedScopeRef.current = "";
     const currentUserObj = activeUser || auth.currentUser;
     const scope = getUserScope(currentUserObj);
     if (scope) {
