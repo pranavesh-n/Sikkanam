@@ -4,6 +4,7 @@ import meHandler from "../../api/auth/me.js";
 import loginHandler from "../../api/auth/login.js";
 import callbackHandler from "../../api/auth/callback.js";
 import googleHandler from "../../api/auth/google.js";
+import firebaseTokenHandler from "../../api/auth/firebase-token.js";
 
 function createMockRes() {
   return {
@@ -284,6 +285,42 @@ describe("Auth Session Persistence", () => {
     } finally {
       if (prevId === undefined) delete process.env.GOOGLE_CLIENT_ID;
       else process.env.GOOGLE_CLIENT_ID = prevId;
+    }
+  });
+
+  it("protects /api/auth/firebase-token and fails gracefully when Firebase Admin env vars are missing", async () => {
+    const postRes = createMockRes();
+    await firebaseTokenHandler({ method: "POST", headers: { host: "sikkanam.vercel.app" } }, postRes);
+    expect(postRes.statusCode).toBe(405);
+
+    const unauthRes = createMockRes();
+    await firebaseTokenHandler({ method: "GET", headers: { host: "sikkanam.vercel.app" } }, unauthRes);
+    expect(unauthRes.statusCode).toBe(401);
+
+    const prevEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const prevKey = process.env.FIREBASE_PRIVATE_KEY;
+    delete process.env.FIREBASE_CLIENT_EMAIL;
+    delete process.env.FIREBASE_PRIVATE_KEY;
+    try {
+      const headers = {
+        host: "sikkanam.vercel.app",
+        "user-agent": "Mozilla/5.0 Chrome/132.0.0.0",
+        "accept-language": "en-US",
+      };
+      const token = auth.signToken(
+        { id: "u1", email: "user@example.com", name: "User" },
+        "30d",
+        { headers }
+      );
+      const res = createMockRes();
+      await firebaseTokenHandler(
+        { method: "GET", headers: { ...headers, cookie: `token=${token}` } },
+        res
+      );
+      expect(res.statusCode).toBe(503);
+    } finally {
+      if (prevEmail !== undefined) process.env.FIREBASE_CLIENT_EMAIL = prevEmail;
+      if (prevKey !== undefined) process.env.FIREBASE_PRIVATE_KEY = prevKey;
     }
   });
 });

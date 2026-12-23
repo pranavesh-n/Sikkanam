@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { parse, serialize } from "cookie";
 import { signToken, createSessionCookie, sanitizeAvatarUrl, checkRateLimit, getValidatedOAuthRedirectUri } from "../_utils/auth.js";
+import { resolveOrSyncFirebaseUser } from "../_utils/firebaseAdmin.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, private");
@@ -127,15 +128,22 @@ export default async function handler(req, res) {
     const picture = sanitizeAvatarUrl(userData.picture);
     const id = String(userData.id || userData.sub || email);
 
-    // 3. Create anti-hijacking JWT bound to client device from Google's verified identity
+    // 3. Best-effort sync to Firebase Auth + Firestore users collection (never blocks OAuth login)
+    try {
+      await resolveOrSyncFirebaseUser({ id, email, name, avatar: picture });
+    } catch (syncErr) {
+      console.warn("OAuth Firebase user sync skipped:", syncErr?.message || syncErr);
+    }
+
+    // 4. Create anti-hijacking JWT bound to client device from Google's verified identity
     const token = signToken({ id, email, name, avatar: picture }, "30d", req);
 
-    // 4. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state/verifier cookies
+    // 5. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state/verifier cookies
     const cookie = createSessionCookie(token);
 
     res.setHeader("Set-Cookie", [...clearOAuthCookies, cookie]);
 
-    // 5. Redirect client back to frontend /profile route
+    // 6. Redirect client back to frontend /profile route
     return res.redirect("/profile?auth=success");
   } catch (error) {
     console.error("OAuth Callback Error:", error?.message || error);

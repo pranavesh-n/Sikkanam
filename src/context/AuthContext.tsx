@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { auth, db, googleProvider } from "@/lib/firebase";
-import { signInWithPopup, onAuthStateChanged } from "firebase/auth";
+import { signInWithPopup, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { toast } from "sonner";
 import { checkIsRunningStandalone } from "@/lib/pwa";
@@ -73,6 +73,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [authReady, setAuthReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const firebaseSyncInFlightRef = useRef(false);
+
+  const syncFirebaseAuth = async (expectedEmail?: string) => {
+    if (firebaseSyncInFlightRef.current) return;
+    const normalizedExpected = expectedEmail?.trim().toLowerCase() || "";
+    const currentEmail = auth.currentUser?.email?.trim().toLowerCase() || "";
+    if (auth.currentUser && (!normalizedExpected || currentEmail === normalizedExpected)) {
+      return;
+    }
+
+    firebaseSyncInFlightRef.current = true;
+    try {
+      const tokenRes = await fetch("/api/auth/firebase-token");
+      if (!tokenRes.ok) return;
+      const data = await tokenRes.json();
+      if (typeof data?.customToken === "string" && data.customToken) {
+        await signInWithCustomToken(auth, data.customToken);
+      }
+    } catch (err) {
+      if (import.meta.env.DEV) {
+        console.warn("Firebase custom token bridge skipped:", err);
+      }
+    } finally {
+      firebaseSyncInFlightRef.current = false;
+    }
+  };
 
   const purgeStaleSession = async () => {
     try {
@@ -122,6 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
             }
           } catch (e) { }
+          void syncFirebaseAuth(data.user.email);
         } else {
           // Authoritative server response: session is no longer valid
           writeCachedUser(null);
@@ -326,22 +353,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true";
 
       if (firebaseUser) {
-        try {
-          const idToken = await firebaseUser.getIdToken();
+        const cachedUser = readCachedUser();
+        const alreadySyncedSameUser =
+          hasExplicitLogin &&
+          Boolean(cachedUser?.email) &&
+          cachedUser?.email?.toLowerCase() === firebaseUser.email?.toLowerCase();
 
-          // Automatically sync & renew backend session cookie before exposing user to pages
-          await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              idToken,
-              uid: firebaseUser.uid,
-              email: firebaseUser.email,
-              name: firebaseUser.displayName,
-              avatar: firebaseUser.photoURL,
-            }),
-          }).catch(() => { });
-        } catch (e) { }
+        if (!alreadySyncedSameUser) {
+          try {
+            const idToken = await firebaseUser.getIdToken();
+
+            // Automatically sync & renew backend session cookie before exposing user to pages
+            await fetch("/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                idToken,
+                uid: firebaseUser.uid,
+                email: firebaseUser.email,
+                name: firebaseUser.displayName,
+                avatar: firebaseUser.photoURL,
+              }),
+            }).catch(() => { });
+          } catch (e) { }
+        }
 
         const userData: UserType = {
           _id: firebaseUser.uid,
@@ -409,6 +444,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
                   toast.success("Successfully signed in!");
                 }
+                void syncFirebaseAuth(data.user.email);
               } else {
                 writeCachedUser(null);
                 setUser(null);
