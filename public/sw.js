@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sikkanam-v3';
+const CACHE_NAME = 'sikkanam-v4';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -38,7 +38,12 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api') || url.pathname.startsWith('/__/auth')) return;
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api') ||
+    url.pathname.startsWith('/__/auth') ||
+    event.request.destination === 'iframe'
+  ) return;
 
   const isNavigation =
     event.request.mode === 'navigate' ||
