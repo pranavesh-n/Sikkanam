@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { auth, db, googleProvider } from "@/lib/firebase";
 import { signInWithPopup, onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { toast } from "sonner";
 import { checkIsRunningStandalone } from "@/lib/pwa";
 
 export interface UserType {
@@ -145,7 +146,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithGoogle = async () => {
     setLoading(true);
     setError(null);
+    const isStandalone = checkIsRunningStandalone();
+    const isMobile =
+      typeof navigator !== "undefined" &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const isLocalhost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+    const startedAt = Date.now();
+
+    const startFirstPartyOAuth = () => {
+      if (typeof window === "undefined") return false;
+      toast.info("Redirecting to Google sign-in...", { id: "google-auth-redirect" });
+      window.location.assign("/api/auth/google");
+      return false;
+    };
+
     try {
+      // Mobile browsers & standalone PWAs use first-party OAuth directly (no popup / no 3P storage issues)
+      if ((isStandalone || isMobile) && !isLocalhost) {
+        return startFirstPartyOAuth();
+      }
+
       const result = await signInWithPopup(auth, googleProvider);
       const firebaseUser = result.user;
 
@@ -198,8 +220,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
       return true;
     } catch (err: any) {
+      const code = err?.code || "";
+      const instantPopupClose = code === "auth/popup-closed-by-user" && Date.now() - startedAt < 1500;
+      if (
+        !isLocalhost &&
+        (code === "auth/popup-blocked" ||
+          code === "auth/operation-not-supported-in-this-environment" ||
+          code === "auth/internal-error" ||
+          code === "auth/network-request-failed" ||
+          instantPopupClose)
+      ) {
+        return startFirstPartyOAuth();
+      }
       console.error("Google sign-in error:", err);
-      setError(err.message || "Sign in failed");
+      const message =
+        code === "auth/popup-closed-by-user"
+          ? "Sign-in popup was closed before completing."
+          : err?.message || "Sign in failed";
+      setError(message);
+      toast.error(message, { id: "google-auth-error" });
       return false;
     } finally {
       setLoading(false);
@@ -348,8 +387,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
         setAuthReady(true);
       } else {
-        // If Firebase auth is null, check backend cookie session if standalone or explicitly logged in
-        if (isStandalone || hasExplicitLogin) {
+        const params =
+          typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const hasOAuthSuccess = params?.get("auth") === "success";
+        const oauthError = params?.get("auth_error");
+
+        if (oauthError && typeof window !== "undefined") {
+          const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+          window.history.replaceState({}, "", cleanUrl);
+          if (oauthError !== "cancelled") {
+            const msg = `Google sign-in failed (${oauthError}). Please try again.`;
+            setError(msg);
+            toast.error(msg, { id: "google-auth-error" });
+          }
+        }
+
+        // If Firebase auth is null, check backend cookie session if standalone, explicitly logged in, or returning from /api/auth/callback
+        if (isStandalone || hasExplicitLogin || hasOAuthSuccess) {
           try {
             const res = await fetch("/api/auth/me");
             if (res.ok) {
@@ -365,6 +419,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
                   }
                 } catch (e) { }
+                if (hasOAuthSuccess && typeof window !== "undefined") {
+                  const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+                  window.history.replaceState({}, "", cleanUrl);
+                  window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
+                  toast.success("Successfully signed in!");
+                }
               } else {
                 writeCachedUser(null);
                 setUser(null);

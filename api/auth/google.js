@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       client_id: process.env.GOOGLE_CLIENT_ID,
       access_type: "offline",
       response_type: "code",
-      prompt: "consent",
+      prompt: "select_account",
       state,
       scope: [
         "https://www.googleapis.com/auth/userinfo.profile",
