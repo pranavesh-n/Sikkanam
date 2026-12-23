@@ -1,79 +1,39 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Lock, Unlock, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, ChevronDown, Lock, Play, Search } from "lucide-react";
 import {
   API_INFO,
   API_OPERATIONS,
-  API_SCHEMAS,
   API_TAGS,
   type HttpMethod,
   type SpecOperation,
-  type SpecSchema,
 } from "@/data/apiSpec";
 import { useAuth } from "@/context/AuthContext";
 
-// Classic FastAPI / Swagger UI palette
-const METHOD_THEME: Record<
-  HttpMethod,
-  {
-    border: string;
-    bg: string;
-    headerBorder: string;
-    badge: string;
-    label: string;
-  }
-> = {
-  get: {
-    border: "border-[#61affe]",
-    bg: "bg-[#ebf3fb]",
-    headerBorder: "border-[#61affe]/40",
-    badge: "bg-[#61affe] text-white",
-    label: "GET",
-  },
-  post: {
-    border: "border-[#49cc90]",
-    bg: "bg-[#e8f6f0]",
-    headerBorder: "border-[#49cc90]/40",
-    badge: "bg-[#49cc90] text-white",
-    label: "POST",
-  },
-  put: {
-    border: "border-[#fca130]",
-    bg: "bg-[#fbf1e6]",
-    headerBorder: "border-[#fca130]/40",
-    badge: "bg-[#fca130] text-white",
-    label: "PUT",
-  },
-  delete: {
-    border: "border-[#f93e3e]",
-    bg: "bg-[#fae7e7]",
-    headerBorder: "border-[#f93e3e]/40",
-    badge: "bg-[#f93e3e] text-white",
-    label: "DELETE",
-  },
+const METHOD_BADGE: Record<HttpMethod, string> = {
+  get: "bg-emerald-600/12 text-emerald-700 border-emerald-600/25",
+  post: "bg-primary/12 text-primary border-primary/25",
+  put: "bg-amber-600/12 text-amber-700 border-amber-600/25",
+  delete: "bg-rose-600/12 text-rose-700 border-rose-600/25",
 };
 
-interface LiveResponse {
+interface CheckResult {
   status: number;
-  statusText: string;
   durationMs: number;
   body: string;
   ok: boolean;
 }
 
-function OpBlock({ op, baseUrl }: { op: SpecOperation; baseUrl: string }) {
-  const [open, setOpen] = useState(op.path === "/api/health");
-  const [tryMode, setTryMode] = useState(false);
+function EndpointRow({ op, baseUrl }: { op: SpecOperation; baseUrl: string }) {
+  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [response, setResponse] = useState<LiveResponse | null>(null);
+  const [result, setResult] = useState<CheckResult | null>(null);
 
-  const theme = METHOD_THEME[op.method];
-
-  const handleExecute = async () => {
-    if (!op.allowLiveCheck) return;
+  const handleCheck = async () => {
     setLoading(true);
     setError(null);
-    setResponse(null);
+    setResult(null);
     const start = performance.now();
     try {
       const res = await fetch(`${baseUrl}${op.path}`, {
@@ -82,282 +42,133 @@ function OpBlock({ op, baseUrl }: { op: SpecOperation; baseUrl: string }) {
       });
       const durationMs = Math.round(performance.now() - start);
       const raw = await res.text();
-      let formatted = raw;
+      let body = raw;
       try {
-        formatted = JSON.stringify(JSON.parse(raw), null, 2);
+        body = JSON.stringify(JSON.parse(raw), null, 2);
       } catch {
-        // Keep raw body when not JSON
+        // Keep raw text when response is not JSON
       }
-      setResponse({
-        status: res.status,
-        statusText: res.statusText || (res.ok ? "OK" : "Error"),
-        durationMs,
-        body: formatted || "(empty)",
-        ok: res.ok,
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? `${err.message} (blocked by CORS or unreachable)`
-          : "Request failed."
-      );
+      setResult({ status: res.status, durationMs, body: body || "(empty)", ok: res.ok });
+    } catch {
+      setError("Could not reach endpoint.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className={`rounded-[4px] border ${theme.border} ${theme.bg} mb-3 overflow-hidden`}>
-      {/* Opblock summary bar */}
+    <div className="rounded-xl border border-border bg-card overflow-hidden transition-shadow hover:shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-3 px-2.5 py-2 text-left select-text hover:brightness-[0.98] transition"
+        className="w-full flex items-center gap-3 px-4 py-3 text-left"
       >
         <span
-          className={`shrink-0 min-w-[72px] text-center text-[13px] font-bold tracking-wide px-3 py-1 rounded-[3px] ${theme.badge}`}
+          className={`shrink-0 w-16 text-center text-[11px] font-bold uppercase tracking-wider py-0.5 rounded-md border ${METHOD_BADGE[op.method]}`}
         >
-          {theme.label}
+          {op.method}
         </span>
-        <span className="font-mono text-[14px] font-semibold text-[#3b4151] break-all">
+        <code className="font-mono text-sm font-semibold text-foreground shrink-0">
           {op.path}
-        </span>
-        <span className="hidden sm:inline text-[13px] text-[#3b4151]/80 truncate">
+        </code>
+        <span className="hidden sm:inline text-sm text-muted-foreground truncate">
           {op.summary}
         </span>
-        <div className="ml-auto flex items-center gap-2 shrink-0 pr-1">
+        <div className="ml-auto flex items-center gap-2 shrink-0">
           {op.requiresAuth && (
-            <span title="Session authentication required" className="text-[#7d8492]">
-              <Lock className="w-3.5 h-3.5" />
-            </span>
+            <Lock
+              className="w-3.5 h-3.5 text-muted-foreground"
+              aria-label="Session required"
+            />
           )}
-          {open ? (
-            <ChevronDown className="w-4 h-4 text-[#3b4151]" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-[#3b4151]" />
-          )}
+          <ChevronDown
+            className={`w-4 h-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+          />
         </div>
       </button>
 
-      {/* Opblock expanded body */}
       {open && (
-        <div className={`border-t ${theme.headerBorder} bg-white/80 text-[#3b4151]`}>
-          {/* Description + rate limit */}
-          <div className="px-4 py-3 text-[13px] leading-relaxed border-b border-[#e8e8e8] flex flex-wrap items-start justify-between gap-2">
-            <p className="max-w-3xl">{op.description}</p>
-            {op.rateLimit && (
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1]">
-                Limit: {op.rateLimit}
-              </span>
-            )}
-          </div>
+        <div className="border-t border-border/70 px-4 py-4 space-y-4 bg-background/50 text-sm">
+          <p className="text-muted-foreground leading-relaxed">{op.description}</p>
 
-          {/* Parameters bar */}
-          <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-[#e8e8e8]">
-            <h4 className="text-[13px] font-bold text-[#3b4151]">Parameters</h4>
-            {op.allowLiveCheck ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setTryMode((v) => !v);
-                  setError(null);
-                }}
-                className={`text-[12px] font-bold px-4 py-1 rounded-[4px] border transition ${
-                  tryMode
-                    ? "border-[#ff6060] text-[#ff6060] bg-white hover:bg-[#fff5f5]"
-                    : "border-[#888888] text-[#3b4151] bg-white hover:bg-[#f4f4f4]"
-                }`}
-              >
-                {tryMode ? "Cancel" : "Try it out"}
-              </button>
-            ) : (
-              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-[#f3f4f6] text-[#6b7280] border border-[#d1d5db]">
-                Read-only reference
-              </span>
-            )}
-          </div>
+          {op.parameters && op.parameters.length > 0 && (
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Parameters
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {op.parameters.map((p) => (
+                  <span
+                    key={`${p.in}-${p.name}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-mono"
+                  >
+                    <span className="font-semibold text-foreground">
+                      {p.name}
+                      {p.required ? "*" : ""}
+                    </span>
+                    <span className="text-muted-foreground">{p.type}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
-          {/* Parameters table */}
-          <div className="px-4 py-3 text-[13px]">
-            {!op.parameters || op.parameters.length === 0 ? (
-              <p className="text-[#6b7280] italic text-[12px]">No parameters</p>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#e8e8e8] text-[12px] font-bold text-[#3b4151]">
-                    <th className="py-1.5 pr-4 w-1/3">Name</th>
-                    <th className="py-1.5">Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {op.parameters.map((p) => (
-                    <tr key={`${p.in}-${p.name}`} className="border-b border-[#f0f0f0] align-top">
-                      <td className="py-2 pr-4 font-mono">
-                        <div className="font-bold text-[#3b4151]">
-                          {p.name}
-                          {p.required && <span className="text-[#f93e3e] ml-1">*</span>}
-                        </div>
-                        <div className="text-[11px] text-[#6b7280]">
-                          {p.type} · ({p.in})
-                        </div>
-                      </td>
-                      <td className="py-2 text-[12px] text-[#3b4151]">{p.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {/* Request Body */}
           {op.requestBody && (
-            <div className="border-t border-[#e8e8e8]">
-              <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-[#e8e8e8]">
-                <h4 className="text-[13px] font-bold text-[#3b4151]">
-                  Request body
-                  {op.requestBody.required && (
-                    <span className="text-[#f93e3e] text-[11px] ml-1.5 font-normal">required</span>
-                  )}
-                </h4>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded border border-[#d1d5db] bg-[#fafafa] text-[#3b4151]">
-                  application/json
-                </span>
-              </div>
-              <div className="px-4 py-3 space-y-1.5">
-                <div className="text-[12px] text-[#6b7280]">
-                  Schema: <span className="font-mono font-semibold text-[#3b4151]">{op.requestBody.schemaName}</span>
-                </div>
-                <pre className="rounded-[4px] bg-[#333333] text-[#ffffff] p-3 text-[12px] font-mono overflow-x-auto leading-relaxed">
-                  <code>{JSON.stringify(op.requestBody.example, null, 2)}</code>
-                </pre>
-              </div>
-            </div>
-          )}
-
-          {/* Execute button (only for safe read-only GET endpoints) */}
-          {op.allowLiveCheck && tryMode && (
-            <div className="px-4 pb-3 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExecute}
-                disabled={loading}
-                className="w-full sm:w-auto px-10 py-2 rounded-[4px] bg-[#4990e2] hover:bg-[#3a7bc8] disabled:opacity-60 text-white text-[13px] font-bold transition"
-              >
-                {loading ? "Executing..." : "Execute"}
-              </button>
-              {response && (
-                <button
-                  type="button"
-                  onClick={() => setResponse(null)}
-                  className="px-4 py-2 rounded-[4px] border border-[#888888] bg-white text-[13px] font-bold text-[#3b4151] hover:bg-[#f4f4f4]"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Live response output */}
-          {error && (
-            <div className="mx-4 mb-3 rounded-[4px] border border-[#f93e3e]/40 bg-[#fae7e7] px-3 py-2 text-[12px] text-[#b91c1c]">
-              {error}
-            </div>
-          )}
-
-          {response && (
-            <div className="border-t border-[#e8e8e8] px-4 py-3 space-y-2 bg-white">
-              <div className="flex flex-wrap items-center gap-3 text-[12px]">
-                <span className="font-bold text-[#3b4151]">Server response</span>
-                <span
-                  className={`font-mono font-bold px-2 py-0.5 rounded-[3px] ${
-                    response.ok ? "bg-[#e8f6f0] text-[#15803d]" : "bg-[#fae7e7] text-[#b91c1c]"
-                  }`}
-                >
-                  {response.status} {response.statusText}
-                </span>
-                <span className="font-mono text-[#6b7280]">{response.durationMs} ms</span>
-              </div>
-              <pre className="rounded-[4px] bg-[#333333] text-white p-3 text-[12px] font-mono overflow-x-auto max-h-80 leading-relaxed">
-                <code>{response.body}</code>
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Request JSON
+              </h4>
+              <pre className="rounded-lg border border-border bg-foreground text-background p-3 text-xs font-mono overflow-x-auto leading-relaxed">
+                <code>{JSON.stringify(op.requestBody.example, null, 2)}</code>
               </pre>
             </div>
           )}
 
-          {/* Responses section */}
-          <div className="border-t border-[#e8e8e8]">
-            <div className="px-4 py-2 bg-white border-b border-[#e8e8e8]">
-              <h4 className="text-[13px] font-bold text-[#3b4151]">Responses</h4>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {op.responses.map((r) => (
+                <span
+                  key={r.code}
+                  title={r.description}
+                  className="text-xs font-mono font-medium px-2 py-0.5 rounded-md border border-border bg-card text-foreground"
+                >
+                  {r.code}
+                </span>
+              ))}
             </div>
-            <div className="px-4 py-3">
-              <table className="w-full text-left border-collapse text-[13px]">
-                <thead>
-                  <tr className="border-b border-[#e8e8e8] text-[12px] font-bold text-[#3b4151]">
-                    <th className="py-1.5 pr-4 w-20">Code</th>
-                    <th className="py-1.5">Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {op.responses.map((r) => (
-                    <tr key={r.code} className="border-b border-[#f0f0f0] last:border-b-0 align-top">
-                      <td className="py-2 pr-4 font-mono font-bold text-[#3b4151]">{r.code}</td>
-                      <td className="py-2 space-y-2">
-                        <div className="text-[12px] text-[#3b4151]">{r.description}</div>
-                        {r.example && (
-                          <pre className="rounded-[4px] bg-[#333333] text-white p-2.5 text-[11px] font-mono overflow-x-auto leading-relaxed">
-                            <code>{JSON.stringify(r.example, null, 2)}</code>
-                          </pre>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
-function SchemaCard({ schema }: { schema: SpecSchema }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rounded-[4px] bg-[#f4f4f4] border border-[#e0e0e0] px-3 py-2">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between text-left"
-      >
-        <div className="flex items-center gap-2">
-          <span className="font-mono font-bold text-[14px] text-[#3b4151]">{schema.name}</span>
-          {!open && (
-            <span className="text-[12px] text-[#6b7280] hidden sm:inline">{schema.description}</span>
-          )}
-        </div>
-        {open ? (
-          <ChevronDown className="w-4 h-4 text-[#3b4151]" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-[#3b4151]" />
-        )}
-      </button>
-      {open && (
-        <div className="mt-2 pt-2 border-t border-[#dedede] text-[12px] space-y-1.5">
-          <p className="text-[#6b7280] mb-2">{schema.description}</p>
-          <div className="space-y-1 font-mono">
-            {schema.fields.map((f) => (
-              <div key={f.name} className="grid grid-cols-12 gap-2 py-0.5">
-                <div className="col-span-4 sm:col-span-3 font-semibold text-[#3b4151]">
-                  {f.name}
-                  {f.required && <span className="text-[#f93e3e]">*</span>}
-                </div>
-                <div className="col-span-8 sm:col-span-3 text-[#2563eb]">{f.type}</div>
-                <div className="col-span-12 sm:col-span-6 font-sans text-[#4b5563]">
-                  {f.description}
-                </div>
-              </div>
-            ))}
+            {op.allowLiveCheck ? (
+              <button
+                type="button"
+                onClick={handleCheck}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60 transition"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                {loading ? "Checking…" : "Check endpoint"}
+              </button>
+            ) : (
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Read-only
+              </span>
+            )}
           </div>
+
+          {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
+
+          {result && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <span className={result.ok ? "text-emerald-600 font-bold" : "text-rose-600 font-bold"}>
+                  HTTP {result.status}
+                </span>
+                <span className="text-muted-foreground">{result.durationMs} ms</span>
+              </div>
+              <pre className="rounded-lg border border-border bg-foreground text-background p-3 text-xs font-mono overflow-x-auto max-h-64 leading-relaxed">
+                <code>{result.body}</code>
+              </pre>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -366,9 +177,10 @@ function SchemaCard({ schema }: { schema: SpecSchema }) {
 
 const ApiDocs = () => {
   const { user } = useAuth();
-  const [collapsedTags, setCollapsedTags] = useState<Record<string, boolean>>({});
-  const [schemasOpen, setSchemasOpen] = useState(true);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [baseUrl, setBaseUrl] = useState(() =>
+    typeof window !== "undefined" ? window.location.origin : "https://sikkanam.vercel.app"
+  );
 
   const serverOptions = useMemo(() => {
     const urls = new Set<string>(API_INFO.servers.map((s) => s.url));
@@ -376,56 +188,80 @@ const ApiDocs = () => {
     return Array.from(urls);
   }, []);
 
-  const [baseUrl, setBaseUrl] = useState<string>(() =>
-    typeof window !== "undefined" ? window.location.origin : "https://sikkanam.vercel.app"
-  );
-
-  const toggleTag = (tag: string) =>
-    setCollapsedTags((prev) => ({ ...prev, [tag]: !prev[tag] }));
+  const filteredTags = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return API_TAGS.map((tag) => ({
+      ...tag,
+      ops: API_OPERATIONS.filter((op) => {
+        if (op.tag !== tag.name) return false;
+        if (!q) return true;
+        return (
+          op.path.toLowerCase().includes(q) ||
+          op.method.toLowerCase().includes(q) ||
+          op.summary.toLowerCase().includes(q)
+        );
+      }),
+    })).filter((g) => g.ops.length > 0);
+  }, [query]);
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-[#3b4151] font-sans">
-      {/* Classic FastAPI / Swagger UI Info Header */}
-      <div className="bg-white border-b border-[#e8e8e8]">
-        <div className="max-w-[1460px] mx-auto px-5 py-8">
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <h1 className="text-[32px] font-bold text-[#3b4151] tracking-tight leading-none">
-              {API_INFO.title}
-            </h1>
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#7d8492] text-white">
-              {API_INFO.version}
-            </span>
-            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#89bf04] text-white">
-              OAS {API_INFO.oasVersion}
+    <div className="min-h-screen bg-background text-foreground font-body">
+      {/* Minimal Brand Header */}
+      <header className="border-b border-border bg-card/80 backdrop-blur sticky top-0 z-10">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logo.png" alt="Sikkanam" className="w-8 h-8 rounded-full shrink-0" />
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-display font-bold text-lg tracking-tight truncate">
+                Sikkanam API
+              </span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary shrink-0">
+                v{API_INFO.version}
+              </span>
+            </div>
+          </div>
+
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+        {/* Intro + Controls */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              Read-only reference for Sikkanam endpoints. No secrets or downloads exposed.
+            </p>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                className={`w-2 h-2 rounded-full ${user ? "bg-emerald-500" : "bg-muted-foreground/40"}`}
+              />
+              {user ? "Signed in" : "Guest"}
             </span>
           </div>
 
-          <p className="text-[14px] text-[#3b4151]/85 max-w-3xl leading-relaxed">
-            {API_INFO.description}
-          </p>
-
-          <p className="mt-2 text-[12px] text-[#6b7280]">
-            Read-only public documentation — schema downloads, exports, and mutating execution are
-            disabled for security.
-          </p>
-        </div>
-      </div>
-
-      {/* Servers + Authorize Toolbar */}
-      <div className="bg-white border-b border-[#e0e0e0]">
-        <div className="max-w-[1460px] mx-auto px-5 py-4 flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <label
-              htmlFor="swagger-server"
-              className="block text-[12px] font-bold text-[#3b4151]"
-            >
-              Servers
-            </label>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search endpoints…"
+                className="w-full rounded-xl border border-input bg-card pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
             <select
-              id="swagger-server"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              className="min-w-[260px] rounded-[4px] border border-[#888888] bg-white px-3 py-1.5 text-[13px] font-mono text-[#3b4151] focus:outline-none focus:ring-2 focus:ring-[#4990e2]/40"
+              aria-label="API server"
+              className="rounded-xl border border-input bg-card px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             >
               {serverOptions.map((url) => (
                 <option key={url} value={url}>
@@ -434,128 +270,34 @@ const ApiDocs = () => {
               ))}
             </select>
           </div>
+        </section>
 
-          <button
-            type="button"
-            onClick={() => setAuthModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-[4px] border-2 border-[#49cc90] bg-white px-5 py-1.5 text-[13px] font-bold text-[#49cc90] hover:bg-[#e8f6f0] transition"
-          >
-            <span>{user ? "Authorized" : "Authorize"}</span>
-            {user ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Tag Sections */}
-      <main className="max-w-[1460px] mx-auto px-5 py-6 space-y-6">
-        {API_TAGS.map((tag) => {
-          const ops = API_OPERATIONS.filter((op) => op.tag === tag.name);
-          const isCollapsed = Boolean(collapsedTags[tag.name]);
-          return (
-            <section key={tag.name}>
-              <button
-                type="button"
-                onClick={() => toggleTag(tag.name)}
-                className="w-full flex items-center justify-between py-2.5 px-2 border-b border-[#d9d9d9] mb-3 text-left hover:bg-black/[0.02] transition"
-              >
-                <div className="flex items-baseline gap-3">
-                  <h2 className="text-[22px] font-bold text-[#3b4151]">{tag.name}</h2>
-                  <span className="text-[13px] text-[#6b7280]">{tag.description}</span>
-                </div>
-                {isCollapsed ? (
-                  <ChevronRight className="w-5 h-5 text-[#3b4151] shrink-0" />
-                ) : (
-                  <ChevronDown className="w-5 h-5 text-[#3b4151] shrink-0" />
-                )}
-              </button>
-
-              {!isCollapsed && (
-                <div>
-                  {ops.map((op) => (
-                    <OpBlock key={`${op.method}-${op.path}`} op={op} baseUrl={baseUrl} />
+        {/* Endpoint Groups */}
+        <div className="space-y-7">
+          {filteredTags.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-8">
+              No matching endpoints.
+            </p>
+          ) : (
+            filteredTags.map((group) => (
+              <section key={group.name} className="space-y-2.5">
+                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-muted-foreground px-1">
+                  {group.name}
+                </h2>
+                <div className="space-y-2">
+                  {group.ops.map((op) => (
+                    <EndpointRow
+                      key={`${op.method}-${op.path}`}
+                      op={op}
+                      baseUrl={baseUrl}
+                    />
                   ))}
                 </div>
-              )}
-            </section>
-          );
-        })}
-
-        {/* Collapsible Schemas Section (FastAPI style) */}
-        <section className="rounded-[4px] border border-[#e0e0e0] bg-white p-5">
-          <button
-            type="button"
-            onClick={() => setSchemasOpen((v) => !v)}
-            className="w-full flex items-center justify-between text-left"
-          >
-            <h2 className="text-[18px] font-bold text-[#3b4151]">Schemas</h2>
-            {schemasOpen ? (
-              <ChevronDown className="w-5 h-5 text-[#3b4151]" />
-            ) : (
-              <ChevronRight className="w-5 h-5 text-[#3b4151]" />
-            )}
-          </button>
-
-          {schemasOpen && (
-            <div className="mt-4 space-y-2">
-              {API_SCHEMAS.map((schema) => (
-                <SchemaCard key={schema.name} schema={schema} />
-              ))}
-            </div>
+              </section>
+            ))
           )}
-        </section>
-      </main>
-
-      {/* Authorize Info Modal (never accepts or stores secrets) */}
-      {authModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="auth-modal-title"
-        >
-          <div className="w-full max-w-md rounded-[4px] bg-white shadow-xl border border-[#e0e0e0] overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3 border-b border-[#e8e8e8]">
-              <h3 id="auth-modal-title" className="text-[18px] font-bold text-[#3b4151]">
-                Authentication Status
-              </h3>
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(false)}
-                aria-label="Close"
-                className="text-[#6b7280] hover:text-[#3b4151]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="px-5 py-4 space-y-3 text-[13px] text-[#3b4151]">
-              {user ? (
-                <div className="rounded-[4px] border border-[#49cc90] bg-[#e8f6f0] p-3">
-                  Active session verified for <strong>{user.email}</strong>. Read-only GET checks
-                  will automatically include your browser session cookie.
-                </div>
-              ) : (
-                <div className="rounded-[4px] border border-[#fca130] bg-[#fbf1e6] p-3">
-                  No active session detected. Sign in on the main Sikkanam app to verify
-                  authenticated read-only endpoints.
-                </div>
-              )}
-              <p className="text-[#6b7280] text-[12px] leading-relaxed">
-                For security, this docs page never accepts, displays, or stores API keys, raw
-                tokens, or credentials. All state-changing endpoints remain read-only here.
-              </p>
-            </div>
-            <div className="flex justify-end px-5 py-3 border-t border-[#e8e8e8] bg-[#fafafa]">
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(false)}
-                className="rounded-[4px] border border-[#888888] bg-white px-5 py-1.5 text-[13px] font-bold text-[#3b4151] hover:bg-[#f4f4f4]"
-              >
-                Close
-              </button>
-            </div>
-          </div>
         </div>
-      )}
+      </main>
     </div>
   );
 };
