@@ -162,16 +162,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (e) { }
       setExplicitLogin(true);
 
-      const newUser: UserType = {
-        _id: firebaseUser.uid,
-        email: firebaseUser.email || "",
-        name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "",
-        avatar: firebaseUser.photoURL || undefined,
-      };
-
-      setUser(newUser);
-      writeCachedUser(newUser);
-
       const idToken = await firebaseUser.getIdToken();
 
       const res = await fetch("/api/auth/login", {
@@ -194,6 +184,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res && !res.ok && import.meta.env.DEV) {
         console.warn("Backend auth sync returned status:", res.status);
       }
+
+      const newUser: UserType = {
+        _id: firebaseUser.uid,
+        email: firebaseUser.email || "",
+        name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "",
+        avatar: firebaseUser.photoURL || undefined,
+      };
+
+      setUser(newUser);
+      writeCachedUser(newUser);
 
       window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
       return true;
@@ -254,7 +254,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Real-time Multi-Device Cloud Logout Sync via Firestore usersettings
   useEffect(() => {
-    if (!authReady || !user || !explicitLogin) return;
+    if (!authReady || !user || !explicitLogin || !auth.currentUser) return;
     const keys: string[] = [];
     const uid = auth.currentUser?.uid || user._id;
     if (uid) keys.push(String(uid).replace(/[.#$/[\]]/g, "_"));
@@ -284,7 +284,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
         },
-        (err) => console.warn("Firestore multi-device logout sync error:", err)
+        (err) => {
+          if (err?.code !== "permission-denied") {
+            console.warn("Firestore multi-device logout sync error:", err);
+          }
+        }
       )
     );
 
@@ -299,6 +303,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true";
 
       if (firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+
+          // Automatically sync & renew backend session cookie before exposing user to pages
+          await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              idToken,
+              uid: firebaseUser.uid,
+              email: firebaseUser.email,
+              name: firebaseUser.displayName,
+              avatar: firebaseUser.photoURL,
+            }),
+          }).catch(() => { });
+        } catch (e) { }
+
         const userData: UserType = {
           _id: firebaseUser.uid,
           email: firebaseUser.email || "",
@@ -322,23 +343,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               String(Number.isFinite(lastSignInMs) && lastSignInMs > 0 ? lastSignInMs : Date.now())
             );
           }
-        } catch (e) { }
-
-        try {
-          const idToken = await firebaseUser.getIdToken();
-
-          // Automatically sync & renew backend session cookie on app launch
-          await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              idToken,
-              uid: firebaseUser.uid,
-              email: firebaseUser.email,
-              name: firebaseUser.displayName,
-              avatar: firebaseUser.photoURL,
-            }),
-          }).catch(() => { });
         } catch (e) { }
 
         setLoading(false);
