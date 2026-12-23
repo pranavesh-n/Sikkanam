@@ -236,7 +236,7 @@ const ApiDocs = () => {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              Read-only reference for Sikkanam endpoints. No secrets or downloads exposed.
+              Read-only reference for Sikkanam endpoints.
             </p>
             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <span
