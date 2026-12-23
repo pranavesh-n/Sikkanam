@@ -29,8 +29,6 @@ export const AuthPromptModal: React.FC<AuthPromptModalProps> = ({
     if (success) {
       toast.success("Successfully signed in!");
       onClose();
-    } else {
-      toast.error("Google sign in failed. Please try again.");
     }
   };
 

@@ -1,8 +1,31 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { auth, db, googleProvider } from "@/lib/firebase";
-import { signInWithPopup, onAuthStateChanged } from "firebase/auth";
+import { signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { toast } from "sonner";
 import { checkIsRunningStandalone } from "@/lib/pwa";
+
+const formatGoogleAuthError = (err: any): string => {
+  const code = err?.code || "";
+  if (code === "auth/popup-closed-by-user") {
+    return "Sign-in popup was closed before completing.";
+  }
+  if (code === "auth/popup-blocked") {
+    return "Sign-in popup was blocked by your browser.";
+  }
+  if (code === "auth/unauthorized-domain") {
+    return "This domain is not authorized for Google sign-in in Firebase Console.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Network error during Google sign-in. Check your connection and try again.";
+  }
+  if (code === "auth/operation-not-allowed") {
+    return "Google sign-in is disabled in Firebase Console.";
+  }
+  return code
+    ? `Google sign-in failed (${code}).`
+    : err?.message || "Google sign-in failed. Please try again.";
+};
 
 export interface UserType {
   _id: string;
@@ -198,8 +221,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
       return true;
     } catch (err: any) {
+      if (
+        err?.code === "auth/popup-blocked" ||
+        err?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return false;
+        } catch (redirectErr: any) {
+          const redirectMsg = formatGoogleAuthError(redirectErr);
+          console.error("Google redirect sign-in error:", redirectErr);
+          setError(redirectMsg);
+          toast.error(redirectMsg, { id: "google-auth-error" });
+          return false;
+        }
+      }
+      const message = formatGoogleAuthError(err);
       console.error("Google sign-in error:", err);
-      setError(err.message || "Sign in failed");
+      setError(message);
+      toast.error(message, { id: "google-auth-error" });
       return false;
     } finally {
       setLoading(false);
@@ -292,6 +332,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [authReady, user, explicitLogin]);
 
   useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
+        }
+      })
+      .catch((err) => {
+        const message = formatGoogleAuthError(err);
+        console.error("Google redirect result error:", err);
+        setError(message);
+        toast.error(message, { id: "google-auth-error" });
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       const isStandalone = checkIsRunningStandalone();
       const hasExplicitLogin =

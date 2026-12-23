@@ -143,8 +143,6 @@ export const AppLockOverlay: React.FC = () => {
         setPin("");
         isSubmittingRef.current = false;
         toast.success("Identity verified! App Lock has been reset.");
-      } else {
-        toast.error("Google sign-in failed. Please try again.");
       }
     } catch (err) {
       toast.error("Authentication error");

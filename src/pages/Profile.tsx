@@ -56,8 +56,6 @@ const Profile = () => {
     const success = await loginWithGoogle();
     if (success) {
       toast.success("Successfully logged in");
-    } else {
-      toast.error("Google login failed");
     }
   };
 
