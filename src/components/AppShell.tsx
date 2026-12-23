@@ -11,18 +11,19 @@ interface AppShellProps {
 
 const AppShell = ({ children }: AppShellProps) => {
   const { pathname } = useLocation();
-  const hideTop = pathname === "/" || pathname === "/maps";
-  const hideFooter = pathname === "/maps" || pathname === "/ai";
+  const isDocs = pathname === "/docs";
+  const hideTop = pathname === "/" || pathname === "/maps" || isDocs;
+  const hideFooter = pathname === "/maps" || pathname === "/ai" || isDocs;
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <DesktopNav />
+      {!isDocs && <DesktopNav />}
       <div className="md:hidden">{!hideTop && <TopBar />}</div>
-      <main className="flex-1 flex flex-col pb-20 md:pb-0">
+      <main className={`flex-1 flex flex-col ${isDocs ? "" : "pb-20 md:pb-0"}`}>
         <div className="flex-1">{children}</div>
         {!hideFooter && <Footer />}
       </main>
-      <BottomNav />
+      {!isDocs && <BottomNav />}
     </div>
   );
 };

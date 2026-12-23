@@ -28,6 +28,7 @@ const TripPlanner = lazy(() => import("./pages/TripPlanner"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
 const SavedTrips = lazy(() => import("./pages/SavedTrips"));
 const WhatsNew = lazy(() => import("./pages/WhatsNew"));
+const ApiDocs = lazy(() => import("./pages/ApiDocs"));
 
 const queryClient = new QueryClient();
 
@@ -72,6 +73,7 @@ const App = () => (
                       <Route path="/wishlist" element={<Wishlist />} />
                       <Route path="/saved-trips" element={<SavedTrips />} />
                       <Route path="/whats-new" element={<WhatsNew />} />
+                      <Route path="/docs" element={<ApiDocs />} />
                       <Route path="*" element={<NotFound />} />
                     </Routes>
                   </Suspense>
