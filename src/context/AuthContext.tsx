@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { auth, db, googleProvider } from "@/lib/firebase";
-import { signInWithPopup, onAuthStateChanged } from "firebase/auth";
+import { signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { toast } from "sonner";
 import { checkIsRunningStandalone } from "@/lib/pwa";
 
 export interface UserType {
@@ -142,64 +143,87 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const completeFirebaseLogin = async (firebaseUser: any) => {
+    const lastSignInMs = firebaseUser.metadata?.lastSignInTime
+      ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
+      : 0;
+    const sessionTimestamp = Math.max(Date.now(), Number.isFinite(lastSignInMs) ? lastSignInMs : 0);
+
+    try {
+      sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
+      localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
+      localStorage.setItem(SESSION_STARTED_KEY, sessionTimestamp.toString());
+      sessionStorage.removeItem("sikkanam_applock_unlocked_session");
+    } catch (e) { }
+    setExplicitLogin(true);
+
+    const newUser: UserType = {
+      _id: firebaseUser.uid,
+      email: firebaseUser.email || "",
+      name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "",
+      avatar: firebaseUser.photoURL || undefined,
+    };
+
+    setUser(newUser);
+    writeCachedUser(newUser);
+
+    const idToken = await firebaseUser.getIdToken();
+
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idToken,
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        name: firebaseUser.displayName,
+        avatar: firebaseUser.photoURL,
+      }),
+    }).catch((err) => {
+      if (import.meta.env.DEV) {
+        console.warn("Backend auth sync failed:", err);
+      }
+      return null;
+    });
+
+    if (res && !res.ok && import.meta.env.DEV) {
+      console.warn("Backend auth sync returned status:", res.status);
+    }
+
+    window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
+  };
+
   const loginWithGoogle = async () => {
     setLoading(true);
     setError(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      const firebaseUser = result.user;
-
-      const lastSignInMs = firebaseUser.metadata?.lastSignInTime
-        ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
-        : 0;
-      const sessionTimestamp = Math.max(Date.now(), Number.isFinite(lastSignInMs) ? lastSignInMs : 0);
-
-      try {
-        sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        localStorage.setItem(SESSION_STARTED_KEY, sessionTimestamp.toString());
-        sessionStorage.removeItem("sikkanam_applock_unlocked_session");
-      } catch (e) { }
-      setExplicitLogin(true);
-
-      const newUser: UserType = {
-        _id: firebaseUser.uid,
-        email: firebaseUser.email || "",
-        name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "",
-        avatar: firebaseUser.photoURL || undefined,
-      };
-
-      setUser(newUser);
-      writeCachedUser(newUser);
-
-      const idToken = await firebaseUser.getIdToken();
-
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idToken,
-          uid: firebaseUser.uid,
-          email: firebaseUser.email,
-          name: firebaseUser.displayName,
-          avatar: firebaseUser.photoURL,
-        }),
-      }).catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("Backend auth sync failed:", err);
-        }
-        return null;
-      });
-
-      if (res && !res.ok && import.meta.env.DEV) {
-        console.warn("Backend auth sync returned status:", res.status);
-      }
-
-      window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
+      await completeFirebaseLogin(result.user);
       return true;
     } catch (err: any) {
+      if (
+        err?.code === "auth/popup-blocked" ||
+        err?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          toast.info("Redirecting to Google sign-in...", { id: "google-auth-redirect" });
+          await signInWithRedirect(auth, googleProvider);
+          return false;
+        } catch (redirectErr: any) {
+          const msg = redirectErr?.message || "Google sign-in redirect failed.";
+          console.error("Google redirect sign-in error:", redirectErr);
+          setError(msg);
+          toast.error(msg, { id: "google-auth-error" });
+          return false;
+        }
+      }
       console.error("Google sign-in error:", err);
-      setError(err.message || "Sign in failed");
+      const message =
+        err?.code === "auth/popup-closed-by-user"
+          ? "Sign-in popup was closed before completing."
+          : err?.message || "Sign in failed";
+      setError(message);
+      toast.error(message, { id: "google-auth-error" });
       return false;
     } finally {
       setLoading(false);
@@ -292,6 +316,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [authReady, user, explicitLogin]);
 
   useEffect(() => {
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (result?.user) {
+          await completeFirebaseLogin(result.user);
+          toast.success("Successfully signed in!");
+        }
+      })
+      .catch((err) => {
+        const message = err?.message || "Google sign-in failed.";
+        console.error("Google redirect result error:", err);
+        setError(message);
+        toast.error(message, { id: "google-auth-error" });
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       const isStandalone = checkIsRunningStandalone();
       const hasExplicitLogin =
