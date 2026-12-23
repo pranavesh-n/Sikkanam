@@ -236,7 +236,16 @@ export function createClearSessionCookie() {
  */
 export function getValidatedOAuthRedirectUri(req) {
   if (process.env.GOOGLE_OAUTH_REDIRECT_URI) {
-    return process.env.GOOGLE_OAUTH_REDIRECT_URI;
+    try {
+      const configured = new URL(process.env.GOOGLE_OAUTH_REDIRECT_URI);
+      const isLocal = configured.hostname === "localhost" || configured.hostname === "127.0.0.1";
+      if (!isLocal && configured.protocol === "http:") {
+        configured.protocol = "https:";
+      }
+      return configured.toString();
+    } catch {
+      return null;
+    }
   }
 
   const rawHost = String(req?.headers?.host || "").trim().toLowerCase();

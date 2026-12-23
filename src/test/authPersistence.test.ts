@@ -134,4 +134,22 @@ describe("Auth Session Persistence", () => {
       else process.env.VITE_FIREBASE_PROJECT_ID = prevProj;
     }
   });
+
+  it("upgrades http:// GOOGLE_OAUTH_REDIRECT_URI to https:// for non-localhost hosts", () => {
+    const prev = process.env.GOOGLE_OAUTH_REDIRECT_URI;
+    try {
+      process.env.GOOGLE_OAUTH_REDIRECT_URI = "http://sikkanam.vercel.app/api/auth/callback";
+      expect(auth.getValidatedOAuthRedirectUri({ headers: { host: "sikkanam.vercel.app" } })).toBe(
+        "https://sikkanam.vercel.app/api/auth/callback"
+      );
+
+      process.env.GOOGLE_OAUTH_REDIRECT_URI = "http://localhost:3000/api/auth/callback";
+      expect(auth.getValidatedOAuthRedirectUri({ headers: { host: "localhost:3000" } })).toBe(
+        "http://localhost:3000/api/auth/callback"
+      );
+    } finally {
+      if (prev === undefined) delete process.env.GOOGLE_OAUTH_REDIRECT_URI;
+      else process.env.GOOGLE_OAUTH_REDIRECT_URI = prev;
+    }
+  });
 });
