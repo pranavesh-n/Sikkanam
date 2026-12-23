@@ -2,12 +2,14 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import * as auth from "../../api/_utils/auth.js";
 import meHandler from "../../api/auth/me.js";
 import loginHandler from "../../api/auth/login.js";
+import callbackHandler from "../../api/auth/callback.js";
 
 function createMockRes() {
   return {
     statusCode: 200,
     headers: {} as Record<string, unknown>,
     body: undefined as unknown,
+    redirectUrl: undefined as string | undefined,
     setHeader(key: string, value: unknown) {
       this.headers[key] = value;
       return this;
@@ -18,6 +20,11 @@ function createMockRes() {
     },
     json(data: unknown) {
       this.body = data;
+      return this;
+    },
+    redirect(url: string) {
+      this.statusCode = 307;
+      this.redirectUrl = url;
       return this;
     },
     end() {
@@ -151,5 +158,31 @@ describe("Auth Session Persistence", () => {
       if (prev === undefined) delete process.env.GOOGLE_OAUTH_REDIRECT_URI;
       else process.env.GOOGLE_OAUTH_REDIRECT_URI = prev;
     }
+  });
+
+  it("redirects gracefully from /api/auth/callback on cancel or invalid state", async () => {
+    const cancelledRes = createMockRes();
+    await callbackHandler(
+      {
+        method: "GET",
+        headers: { host: "sikkanam.vercel.app" },
+        query: { error: "access_denied" },
+      },
+      cancelledRes
+    );
+    expect(cancelledRes.redirectUrl).toBe("/profile?auth_error=cancelled");
+    expect(String(cancelledRes.headers["Set-Cookie"])).toContain("oauth_state=;");
+
+    const invalidStateRes = createMockRes();
+    await callbackHandler(
+      {
+        method: "GET",
+        headers: { host: "sikkanam.vercel.app", cookie: "oauth_state=expected" },
+        query: { code: "abc", state: "wrong" },
+      },
+      invalidStateRes
+    );
+    expect(invalidStateRes.redirectUrl).toBe("/profile?auth_error=invalid_state");
+    expect(String(invalidStateRes.headers["Set-Cookie"])).toContain("oauth_state=;");
   });
 });

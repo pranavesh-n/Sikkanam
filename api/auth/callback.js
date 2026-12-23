@@ -30,7 +30,13 @@ export default async function handler(req, res) {
 
   const cookies = parse(req.headers?.cookie || "");
   const expectedState = cookies.oauth_state;
-  const { code, state } = req.query || {};
+  const { code, state, error: oauthError } = req.query || {};
+
+  if (typeof oauthError === "string" && oauthError.trim()) {
+    console.warn("OAuth provider returned error:", oauthError);
+    res.setHeader("Set-Cookie", clearStateCookie);
+    return res.redirect("/profile?auth_error=cancelled");
+  }
 
   const stateValid =
     typeof state === "string" &&
@@ -41,23 +47,24 @@ export default async function handler(req, res) {
 
   if (!stateValid) {
     res.setHeader("Set-Cookie", clearStateCookie);
-    return res.status(403).json({ error: "Invalid or missing OAuth state" });
+    return res.redirect("/profile?auth_error=invalid_state");
   }
 
   if (typeof code !== "string" || !code.trim() || code.length > 2048) {
     res.setHeader("Set-Cookie", clearStateCookie);
-    return res.status(400).json({ error: "Invalid or missing authorization code" });
+    return res.redirect("/profile?auth_error=missing_code");
   }
 
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !supabase) {
+    console.error("OAuth Callback Error: missing GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or Supabase client.");
     res.setHeader("Set-Cookie", clearStateCookie);
-    return res.status(500).json({ error: "Authentication service is not configured." });
+    return res.redirect("/profile?auth_error=not_configured");
   }
 
   const redirectUri = getValidatedOAuthRedirectUri(req);
   if (!redirectUri) {
     res.setHeader("Set-Cookie", clearStateCookie);
-    return res.status(400).json({ error: "Invalid request host for OAuth redirect." });
+    return res.redirect("/profile?auth_error=invalid_host");
   }
 
   try {
@@ -82,7 +89,7 @@ export default async function handler(req, res) {
     if (!tokenResponse.ok || tokenData.error || !tokenData.access_token) {
       console.warn("OAuth token exchange error:", tokenData.error || tokenResponse.status);
       res.setHeader("Set-Cookie", clearStateCookie);
-      return res.status(400).json({ error: "Failed to exchange authorization code." });
+      return res.redirect("/profile?auth_error=token_exchange");
     }
 
     const { access_token } = tokenData;
@@ -100,7 +107,7 @@ export default async function handler(req, res) {
     if (!userResponse.ok || userData.error || !userData.email || userData.verified_email !== true) {
       console.warn("OAuth userinfo error or unverified email:", userData.error?.message || userData.error || userResponse.status);
       res.setHeader("Set-Cookie", clearStateCookie);
-      return res.status(401).json({ error: "Verified Google email required." });
+      return res.redirect("/profile?auth_error=unverified_email");
     }
 
     const email = userData.email.toLowerCase();
@@ -117,7 +124,7 @@ export default async function handler(req, res) {
     if (userError) {
       console.error("Supabase user lookup error:", userError);
       res.setHeader("Set-Cookie", clearStateCookie);
-      return res.status(500).json({ error: "Database error during authentication." });
+      return res.redirect("/profile?auth_error=db_error");
     }
 
     if (!user) {
@@ -130,7 +137,7 @@ export default async function handler(req, res) {
       if (insertError) {
         console.error("Supabase user insert error:", insertError);
         res.setHeader("Set-Cookie", clearStateCookie);
-        return res.status(500).json({ error: "Database error creating user." });
+        return res.redirect("/profile?auth_error=db_error");
       }
       user = newUser;
     } else {
@@ -144,14 +151,14 @@ export default async function handler(req, res) {
       if (updateError) {
         console.error("Supabase user update error:", updateError);
         res.setHeader("Set-Cookie", clearStateCookie);
-        return res.status(500).json({ error: "Database error updating user." });
+        return res.redirect("/profile?auth_error=db_error");
       }
       user = updatedUser;
     }
 
-    // 4. Create anti-hijacking JWT bound to client device
+    // 4. Create anti-hijacking JWT bound to client device (coerce id to string for /api/auth/me)
     const token = signToken(
-      { id: user.id, email: user.email, name: user.name, avatar: user.avatar },
+      { id: String(user.id), email: user.email, name: user.name, avatar: user.avatar },
       "30d",
       req
     );
@@ -162,10 +169,10 @@ export default async function handler(req, res) {
     res.setHeader("Set-Cookie", [clearStateCookie, cookie]);
 
     // 6. Redirect client back to frontend /profile route
-    return res.redirect("/profile");
+    return res.redirect("/profile?auth=success");
   } catch (error) {
     console.error("OAuth Callback Error:", error?.message || error);
     res.setHeader("Set-Cookie", clearStateCookie);
-    return res.status(500).json({ error: "Internal Server Error" });
+    return res.redirect("/profile?auth_error=server_error");
   }
 }

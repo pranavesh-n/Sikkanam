@@ -1,31 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { auth, db, googleProvider } from "@/lib/firebase";
-import { signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged } from "firebase/auth";
+import { auth, db } from "@/lib/firebase";
+import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { toast } from "sonner";
-import { checkIsRunningStandalone } from "@/lib/pwa";
-
-const formatGoogleAuthError = (err: any): string => {
-  const code = err?.code || "";
-  if (code === "auth/popup-closed-by-user") {
-    return "Sign-in popup was closed before completing.";
-  }
-  if (code === "auth/popup-blocked") {
-    return "Sign-in popup was blocked by your browser.";
-  }
-  if (code === "auth/unauthorized-domain") {
-    return "This domain is not authorized for Google sign-in in Firebase Console.";
-  }
-  if (code === "auth/network-request-failed") {
-    return "Network error during Google sign-in. Check your connection and try again.";
-  }
-  if (code === "auth/operation-not-allowed") {
-    return "Google sign-in is disabled in Firebase Console.";
-  }
-  return code
-    ? `Google sign-in failed (${code}).`
-    : err?.message || "Google sign-in failed. Please try again.";
-};
 
 export interface UserType {
   _id: string;
@@ -114,21 +91,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const checkAuth = async () => {
-    const isStandalone = checkIsRunningStandalone();
-    const hasExplicitLogin =
-      typeof window !== "undefined" &&
-      (localStorage.getItem(EXPLICIT_LOGIN_KEY) === "true" ||
-        sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true");
-
-    if (!isStandalone && !hasExplicitLogin) {
-      writeCachedUser(null);
-      setUser(null);
-      setExplicitLogin(false);
-      setLoading(false);
-      setAuthReady(true);
-      return;
-    }
-
     try {
       const res = await fetch("/api/auth/me");
       if (res.ok) {
@@ -169,82 +131,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     setError(null);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const firebaseUser = result.user;
-
-      const lastSignInMs = firebaseUser.metadata?.lastSignInTime
-        ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
-        : 0;
-      const sessionTimestamp = Math.max(Date.now(), Number.isFinite(lastSignInMs) ? lastSignInMs : 0);
-
-      try {
-        sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        localStorage.setItem(SESSION_STARTED_KEY, sessionTimestamp.toString());
-        sessionStorage.removeItem("sikkanam_applock_unlocked_session");
-      } catch (e) { }
-      setExplicitLogin(true);
-
-      const newUser: UserType = {
-        _id: firebaseUser.uid,
-        email: firebaseUser.email || "",
-        name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "",
-        avatar: firebaseUser.photoURL || undefined,
-      };
-
-      setUser(newUser);
-      writeCachedUser(newUser);
-
-      const idToken = await firebaseUser.getIdToken();
-
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idToken,
-          uid: firebaseUser.uid,
-          email: firebaseUser.email,
-          name: firebaseUser.displayName,
-          avatar: firebaseUser.photoURL,
-        }),
-      }).catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn("Backend auth sync failed:", err);
-        }
-        return null;
-      });
-
-      if (res && !res.ok && import.meta.env.DEV) {
-        console.warn("Backend auth sync returned status:", res.status);
-      }
-
-      window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
-      return true;
-    } catch (err: any) {
-      if (
-        err?.code === "auth/popup-blocked" ||
-        err?.code === "auth/operation-not-supported-in-this-environment"
-      ) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return false;
-        } catch (redirectErr: any) {
-          const redirectMsg = formatGoogleAuthError(redirectErr);
-          console.error("Google redirect sign-in error:", redirectErr);
-          setError(redirectMsg);
-          toast.error(redirectMsg, { id: "google-auth-error" });
-          return false;
-        }
-      }
-      const message = formatGoogleAuthError(err);
-      console.error("Google sign-in error:", err);
-      setError(message);
-      toast.error(message, { id: "google-auth-error" });
-      return false;
-    } finally {
-      setLoading(false);
-      setAuthReady(true);
-    }
+      sessionStorage.removeItem("sikkanam_applock_unlocked_session");
+    } catch (e) { }
+    // Use first-party server-side OAuth to avoid cross-origin Firebase popup/cookie blocks in browsers & PWAs
+    window.location.assign("/api/auth/google");
+    return false;
   };
 
   const logout = async () => {
@@ -332,25 +223,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [authReady, user, explicitLogin]);
 
   useEffect(() => {
-    getRedirectResult(auth)
-      .then((result) => {
-        if (result?.user) {
-          window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
-        }
-      })
-      .catch((err) => {
-        const message = formatGoogleAuthError(err);
-        console.error("Google redirect result error:", err);
-        setError(message);
-        toast.error(message, { id: "google-auth-error" });
-      });
+    const params = new URLSearchParams(window.location.search);
+    const justLoggedIn = params.get("auth") === "success";
+    const authErrorCode = params.get("auth_error");
+    if (justLoggedIn || authErrorCode) {
+      params.delete("auth");
+      params.delete("auth_error");
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}${window.location.hash}`;
+      window.history.replaceState({}, "", nextUrl);
+    }
+    if (authErrorCode) {
+      const errorMessages: Record<string, string> = {
+        cancelled: "Google sign-in was cancelled.",
+        invalid_state: "Sign-in session expired. Please try again.",
+        missing_code: "Google sign-in did not return an authorization code.",
+        not_configured: "Authentication service is temporarily unavailable.",
+        invalid_host: "Sign-in is not allowed from this domain.",
+        token_exchange: "Could not verify Google login. Please try again.",
+        unverified_email: "A verified Google email address is required.",
+        db_error: "Could not save your account. Please try again.",
+        server_error: "Sign-in failed due to a server error. Please try again.",
+      };
+      const message = errorMessages[authErrorCode] || "Google sign-in failed. Please try again.";
+      setError(message);
+      toast.error(message, { id: "google-auth-error" });
+    }
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      const isStandalone = checkIsRunningStandalone();
-      const hasExplicitLogin =
-        localStorage.getItem(EXPLICIT_LOGIN_KEY) === "true" ||
-        sessionStorage.getItem(EXPLICIT_LOGIN_KEY) === "true";
-
       if (firebaseUser) {
         const userData: UserType = {
           _id: firebaseUser.uid,
@@ -397,45 +296,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
         setAuthReady(true);
       } else {
-        // If Firebase auth is null, check backend cookie session if standalone or explicitly logged in
-        if (isStandalone || hasExplicitLogin) {
-          try {
-            const res = await fetch("/api/auth/me");
-            if (res.ok) {
-              const data = await res.json();
-              if (data.loggedIn && data.user) {
-                setUser(data.user);
-                writeCachedUser(data.user);
-                setExplicitLogin(true);
-                try {
-                  sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-                  localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-                  if (!localStorage.getItem(SESSION_STARTED_KEY)) {
-                    localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
-                  }
-                } catch (e) { }
-              } else {
-                writeCachedUser(null);
-                setUser(null);
-                setExplicitLogin(false);
-                try {
-                  localStorage.removeItem(EXPLICIT_LOGIN_KEY);
-                  sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
-                  localStorage.removeItem(SESSION_STARTED_KEY);
-                } catch (e) { }
+        // Always check first-party HttpOnly session cookie (supports server OAuth redirect in browsers & PWAs)
+        try {
+          const res = await fetch("/api/auth/me");
+          if (res.ok) {
+            const data = await res.json();
+            if (data.loggedIn && data.user) {
+              setUser(data.user);
+              writeCachedUser(data.user);
+              setExplicitLogin(true);
+              try {
+                sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
+                localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
+                if (!localStorage.getItem(SESSION_STARTED_KEY) || justLoggedIn) {
+                  localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
+                }
+              } catch (e) { }
+              if (justLoggedIn) {
+                window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
+                toast.success("Successfully signed in!");
               }
+            } else {
+              writeCachedUser(null);
+              setUser(null);
+              setExplicitLogin(false);
+              try {
+                localStorage.removeItem(EXPLICIT_LOGIN_KEY);
+                sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
+                localStorage.removeItem(SESSION_STARTED_KEY);
+              } catch (e) { }
             }
-            // If res.ok is false (e.g. 500/502/503), preserve existing/cached session instead of logging out
-          } catch (e) {
-            // Network/offline error: preserve existing/cached session instead of logging out
-          } finally {
-            setLoading(false);
-            setAuthReady(true);
           }
-        } else {
-          writeCachedUser(null);
-          setUser(null);
-          setExplicitLogin(false);
+          // If res.ok is false (e.g. 500/502/503), preserve existing/cached session instead of logging out
+        } catch (e) {
+          // Network/offline error: preserve existing/cached session instead of logging out
+        } finally {
           setLoading(false);
           setAuthReady(true);
         }
