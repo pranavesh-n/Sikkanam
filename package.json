@@ -57,7 +57,6 @@
     "date-fns": "^3.6.0",
     "embla-carousel-react": "^8.6.0",
     "firebase": "^13.5.1",
-    "firebase-admin": "^14.7.0",
     "input-otp": "^1.4.2",
     "jsonwebtoken": "^9.0.3",
     "leaflet": "^1.9.4",

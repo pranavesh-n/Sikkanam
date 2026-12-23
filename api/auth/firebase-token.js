@@ -1,5 +1,9 @@
 import { checkRateLimit, getSessionFromReq, sanitizeAvatarUrl } from "../_utils/auth.js";
-import { getFirebaseAdmin, resolveOrSyncFirebaseUser } from "../_utils/firebaseAdmin.js";
+import {
+  createFirebaseCustomToken,
+  isFirebaseAdminConfigured,
+  resolveOrSyncFirebaseUser,
+} from "../_utils/firebaseAdmin.js";
 
 /**
  * Mints a short-lived Firebase Custom Token for the currently verified HttpOnly JWT session.
@@ -18,12 +22,17 @@ export default async function handler(req, res) {
   }
 
   const decoded = getSessionFromReq(req);
-  if (!decoded || typeof decoded.id !== "string" || !decoded.id.trim() || typeof decoded.email !== "string" || !decoded.email.trim()) {
+  if (
+    !decoded ||
+    typeof decoded.id !== "string" ||
+    !decoded.id.trim() ||
+    typeof decoded.email !== "string" ||
+    !decoded.email.trim()
+  ) {
     return res.status(401).json({ error: "Unauthorized: Please log in." });
   }
 
-  const admin = getFirebaseAdmin();
-  if (!admin) {
+  if (!isFirebaseAdminConfigured()) {
     return res.status(503).json({ error: "Firebase Admin is not configured." });
   }
 
@@ -39,7 +48,11 @@ export default async function handler(req, res) {
       return res.status(503).json({ error: "Firebase Admin is not configured." });
     }
 
-    const customToken = await admin.auth.createCustomToken(firebaseUid);
+    const customToken = createFirebaseCustomToken(firebaseUid);
+    if (!customToken) {
+      return res.status(503).json({ error: "Firebase Admin is not configured." });
+    }
+
     return res.status(200).json({ customToken, uid: firebaseUid });
   } catch (error) {
     console.error("Firebase custom token error:", error?.message || error);
