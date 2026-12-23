@@ -1,7 +1,8 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
+    { "source": "/__/auth/(.*)", "destination": "https://sikkanam-14c34.firebaseapp.com/__/auth/$1" },
+    { "source": "/((?!api/|assets/|__/auth/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
