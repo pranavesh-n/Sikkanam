@@ -130,9 +130,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithGoogle = async () => {
     setLoading(true);
     setError(null);
-    try {
-      sessionStorage.removeItem("sikkanam_applock_unlocked_session");
-    } catch (e) { }
     // Use first-party server-side OAuth to avoid cross-origin Firebase popup/cookie blocks in browsers & PWAs
     window.location.assign("/api/auth/google");
     return false;

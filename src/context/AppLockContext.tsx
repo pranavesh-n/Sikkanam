@@ -3,7 +3,7 @@ import { hashPin, verifyPinHash } from "@/lib/passcode";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboarding } from "@/context/OnboardingContext";
 import { auth, db } from "@/lib/firebase";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { toast } from "sonner";
 import { checkIsRunningStandalone } from "@/lib/pwa";
 
@@ -135,10 +135,36 @@ export const AppLockProvider: React.FC<{ children: React.ReactNode }> = ({ child
             }
           }
         } else {
-          // Only seed cloud from THIS user's own scoped localStorage (never another account's)
+          // Restore from THIS user's own email-keyed Firestore doc (migrating from prior Firebase UID)
+          const emailKey = user.email ? String(user.email).toLowerCase().replace(/[.#$/[\]]/g, "_") : "";
           const localEnabled = localStorage.getItem(keys.enabled) === "true";
           const localPin = localStorage.getItem(keys.pin);
-          if (localEnabled && localPin) {
+          if (emailKey && !localEnabled) {
+            getDoc(doc(db, "usersettings", emailKey))
+              .then((emailSnap) => {
+                if (!emailSnap.exists()) return;
+                const emailData = emailSnap.data();
+                if (typeof emailData.appLockEnabled === "boolean" && emailData.appLockEnabled && emailData.appLockPinHash) {
+                  localStorage.setItem(keys.enabled, "true");
+                  localStorage.setItem(keys.pin, emailData.appLockPinHash);
+                  setIsLockEnabled(true);
+                  const isUnlockedSession = sessionStorage.getItem(keys.unlockedSession) === "true";
+                  if (!isUnlockedSession) setIsLocked(true);
+                  setDoc(
+                    primaryRef,
+                    {
+                      userId: uid,
+                      email: user.email || "",
+                      appLockEnabled: true,
+                      appLockPinHash: emailData.appLockPinHash,
+                      updatedAt: new Date().toISOString(),
+                    },
+                    { merge: true }
+                  ).catch(() => {});
+                }
+              })
+              .catch(() => {});
+          } else if (localEnabled && localPin) {
             setDoc(
               primaryRef,
               {
