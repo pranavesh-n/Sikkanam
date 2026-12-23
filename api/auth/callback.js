@@ -1,6 +1,5 @@
 import crypto from "crypto";
 import { parse, serialize } from "cookie";
-import { supabase } from "../_utils/db.js";
 import { signToken, createSessionCookie, sanitizeAvatarUrl, checkRateLimit, getValidatedOAuthRedirectUri } from "../_utils/auth.js";
 
 export default async function handler(req, res) {
@@ -55,8 +54,8 @@ export default async function handler(req, res) {
     return res.redirect("/profile?auth_error=missing_code");
   }
 
-  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !supabase) {
-    console.error("OAuth Callback Error: missing GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or Supabase client.");
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    console.error("OAuth Callback Error: missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET.");
     res.setHeader("Set-Cookie", clearStateCookie);
     return res.redirect("/profile?auth_error=not_configured");
   }
@@ -113,62 +112,17 @@ export default async function handler(req, res) {
     const email = userData.email.toLowerCase();
     const name = typeof userData.name === "string" ? userData.name.trim().slice(0, 100) : email.split("@")[0];
     const picture = sanitizeAvatarUrl(userData.picture);
+    const id = String(userData.id || userData.sub || email);
 
-    // 3. Database connection and User creation/update
-    let { data: user, error: userError } = await supabase
-      .from("users")
-      .select("*")
-      .eq("email", email)
-      .maybeSingle();
+    // 3. Create anti-hijacking JWT bound to client device from Google's verified identity
+    const token = signToken({ id, email, name, avatar: picture }, "30d", req);
 
-    if (userError) {
-      console.error("Supabase user lookup error:", userError);
-      res.setHeader("Set-Cookie", clearStateCookie);
-      return res.redirect("/profile?auth_error=db_error");
-    }
-
-    if (!user) {
-      const { data: newUser, error: insertError } = await supabase
-        .from("users")
-        .insert([{ email, name, avatar: picture }])
-        .select()
-        .single();
-      
-      if (insertError) {
-        console.error("Supabase user insert error:", insertError);
-        res.setHeader("Set-Cookie", clearStateCookie);
-        return res.redirect("/profile?auth_error=db_error");
-      }
-      user = newUser;
-    } else {
-      const { data: updatedUser, error: updateError } = await supabase
-        .from("users")
-        .update({ name, avatar: picture })
-        .eq("email", email)
-        .select()
-        .single();
-
-      if (updateError) {
-        console.error("Supabase user update error:", updateError);
-        res.setHeader("Set-Cookie", clearStateCookie);
-        return res.redirect("/profile?auth_error=db_error");
-      }
-      user = updatedUser;
-    }
-
-    // 4. Create anti-hijacking JWT bound to client device (coerce id to string for /api/auth/me)
-    const token = signToken(
-      { id: String(user.id), email: user.email, name: user.name, avatar: user.avatar },
-      "30d",
-      req
-    );
-
-    // 5. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state cookie
+    // 4. Serialize JWT token into a secure HttpOnly cookie and clear OAuth state cookie
     const cookie = createSessionCookie(token);
 
     res.setHeader("Set-Cookie", [clearStateCookie, cookie]);
 
-    // 6. Redirect client back to frontend /profile route
+    // 5. Redirect client back to frontend /profile route
     return res.redirect("/profile?auth=success");
   } catch (error) {
     console.error("OAuth Callback Error:", error?.message || error);

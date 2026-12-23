@@ -185,4 +185,57 @@ describe("Auth Session Persistence", () => {
     expect(invalidStateRes.redirectUrl).toBe("/profile?auth_error=invalid_state");
     expect(String(invalidStateRes.headers["Set-Cookie"])).toContain("oauth_state=;");
   });
+
+  it("issues a session cookie and redirects to /profile?auth=success from /api/auth/callback without a users table", async () => {
+    const prevId = process.env.GOOGLE_CLIENT_ID;
+    const prevSecret = process.env.GOOGLE_CLIENT_SECRET;
+    process.env.GOOGLE_CLIENT_ID = "test-client-id";
+    process.env.GOOGLE_CLIENT_SECRET = "test-client-secret";
+
+    try {
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ access_token: "test-access-token" }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: "1234567890",
+            email: "traveller@example.com",
+            verified_email: true,
+            name: "Traveller",
+            picture: "https://lh3.googleusercontent.com/a/avatar",
+          }),
+        } as Response);
+
+      const res = createMockRes();
+      await callbackHandler(
+        {
+          method: "GET",
+          headers: {
+            host: "sikkanam.vercel.app",
+            cookie: "oauth_state=validstate",
+            "user-agent": "Mozilla/5.0 Chrome/132.0.0.0",
+            "accept-language": "en-US",
+          },
+          query: { code: "valid-code", state: "validstate" },
+        },
+        res
+      );
+
+      expect(res.redirectUrl).toBe("/profile?auth=success");
+      const setCookies = res.headers["Set-Cookie"] as string[];
+      expect(Array.isArray(setCookies)).toBe(true);
+      expect(setCookies.some((c) => c.startsWith("token="))).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      if (prevId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+      else process.env.GOOGLE_CLIENT_ID = prevId;
+      if (prevSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+      else process.env.GOOGLE_CLIENT_SECRET = prevSecret;
+    }
+  });
 });
