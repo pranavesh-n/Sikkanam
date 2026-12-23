@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { auth, db, googleProvider } from "@/lib/firebase";
-import { signInWithPopup, onAuthStateChanged } from "firebase/auth";
+import { signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { checkIsRunningStandalone } from "@/lib/pwa";
 
@@ -198,6 +198,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.dispatchEvent(new CustomEvent("sikkanam:user_login"));
       return true;
     } catch (err: any) {
+      if (
+        err?.code === "auth/popup-blocked" ||
+        err?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return false;
+        } catch (redirectErr: any) {
+          console.error("Google redirect sign-in error:", redirectErr);
+          setError(redirectErr?.message || "Sign in failed");
+          return false;
+        }
+      }
       console.error("Google sign-in error:", err);
       setError(err.message || "Sign in failed");
       return false;
@@ -296,6 +309,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [authReady, user, explicitLogin]);
 
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      console.error("Google redirect result error:", err);
+      setError(err?.message || "Sign in failed");
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       const isStandalone = checkIsRunningStandalone();
       const hasExplicitLogin =
