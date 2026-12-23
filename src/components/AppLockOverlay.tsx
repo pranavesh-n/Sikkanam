@@ -104,7 +104,7 @@ export const AppLockOverlay: React.FC = () => {
 
   // Check if App Lock is enabled in the current user's isolated local storage scope
   const isRunningStandalone = checkIsRunningStandalone();
-  const userScopeRaw = user?._id || (user as any)?.id || user?.email || "";
+  const userScopeRaw = user?.email || user?._id || (user as any)?.id || "";
   const userScope = userScopeRaw ? String(userScopeRaw).toLowerCase().replace(/[.#$/[\]]/g, "_") : "";
   const isAppLockSaved =
     typeof window !== "undefined" &&
