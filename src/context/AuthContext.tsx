@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
-import { auth, db, googleProvider } from "@/lib/firebase";
+import { auth, googleProvider } from "@/lib/firebase";
 import { signInWithPopup, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
-import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { toast } from "sonner";
 import { checkIsRunningStandalone } from "@/lib/pwa";
 
@@ -25,7 +24,6 @@ interface AuthContextType {
 }
 
 const EXPLICIT_LOGIN_KEY = "sikkanam_explicit_login";
-const SESSION_STARTED_KEY = "sikkanam_session_started_at";
 const CACHED_USER_KEY = "sikkanam_cached_user";
 
 const readCachedUser = (): UserType | null => {
@@ -104,7 +102,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.removeItem(EXPLICIT_LOGIN_KEY);
       sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
-      localStorage.removeItem(SESSION_STARTED_KEY);
     } catch (e) { }
     writeCachedUser(null);
     setUser(null);
@@ -144,9 +141,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
             localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-            if (!localStorage.getItem(SESSION_STARTED_KEY)) {
-              localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
-            }
           } catch (e) { }
           void syncFirebaseAuth(data.user.email);
         } else {
@@ -157,7 +151,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             localStorage.removeItem(EXPLICIT_LOGIN_KEY);
             sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
-            localStorage.removeItem(SESSION_STARTED_KEY);
           } catch (e) { }
         }
       }
@@ -193,15 +186,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const result = await signInWithPopup(auth, googleProvider);
       const firebaseUser = result.user;
 
-      const lastSignInMs = firebaseUser.metadata?.lastSignInTime
-        ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
-        : 0;
-      const sessionTimestamp = Math.max(Date.now(), Number.isFinite(lastSignInMs) ? lastSignInMs : 0);
-
       try {
         sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
         localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-        localStorage.setItem(SESSION_STARTED_KEY, sessionTimestamp.toString());
         sessionStorage.removeItem("sikkanam_applock_unlocked_session");
       } catch (e) { }
       setExplicitLogin(true);
@@ -265,30 +252,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem("sikkanam_welcome_auth_dismissed", "true");
       } catch (e) {}
 
-      // Multi-device Cloud Logout Sync to Firestore usersettings across UID and Gmail keys
-      const keys: string[] = [];
-      const uid = auth.currentUser?.uid || user?._id;
-      if (uid) keys.push(String(uid).replace(/[.#$/[\]]/g, "_"));
-      const email = auth.currentUser?.email || user?.email;
-      if (email) {
-        const emailKey = String(email).replace(/[.#$/[\]]/g, "_");
-        if (!keys.includes(emailKey)) keys.push(emailKey);
-      }
-
-      for (const key of keys) {
-        setDoc(
-          doc(db, "usersettings", key),
-          {
-            lastLogoutAt: new Date().toISOString(),
-            lastLogoutServerAt: serverTimestamp(),
-            sessionVersion: Date.now(),
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        ).catch((e) => console.warn("Firestore logout sync write error:", e));
-      }
-
-      // Broadcast local logout event
+      // Broadcast local logout event (this device/session only)
       window.dispatchEvent(new CustomEvent("sikkanam:user_logout"));
 
       await purgeStaleSession();
@@ -301,49 +265,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return false;
   };
-
-  // Real-time Multi-Device Cloud Logout Sync via Firestore usersettings
-  useEffect(() => {
-    if (!authReady || !user || !explicitLogin || !auth.currentUser) return;
-    const keys: string[] = [];
-    const uid = auth.currentUser?.uid || user._id;
-    if (uid) keys.push(String(uid).replace(/[.#$/[\]]/g, "_"));
-    const email = auth.currentUser?.email || user.email;
-    if (email) {
-      const emailKey = String(email).replace(/[.#$/[\]]/g, "_");
-      if (!keys.includes(emailKey)) keys.push(emailKey);
-    }
-    if (keys.length === 0) return;
-
-    const unsubs = keys.map((key) =>
-      onSnapshot(
-        doc(db, "usersettings", key),
-        (docSnap) => {
-          if (docSnap.exists() && !docSnap.metadata.hasPendingWrites) {
-            const data = docSnap.data();
-            const serverLogoutMs = data.lastLogoutServerAt?.toMillis?.();
-            const isoLogoutMs = data.lastLogoutAt ? new Date(data.lastLogoutAt).getTime() : 0;
-            const logoutTime = Number.isFinite(serverLogoutMs) ? serverLogoutMs : isoLogoutMs;
-            if (logoutTime) {
-              const sessionStartedStr = localStorage.getItem(SESSION_STARTED_KEY);
-              const sessionStarted = sessionStartedStr ? parseInt(sessionStartedStr, 10) : 0;
-              // Purge only if remote logout genuinely occurred after this device's session started
-              if (sessionStarted && logoutTime > sessionStarted + 5000) {
-                purgeStaleSession();
-              }
-            }
-          }
-        },
-        (err) => {
-          if (err?.code !== "permission-denied") {
-            console.warn("Firestore multi-device logout sync error:", err);
-          }
-        }
-      )
-    );
-
-    return () => unsubs.forEach((unsub) => unsub());
-  }, [authReady, user, explicitLogin]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -391,16 +312,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
           localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-          const lastSignInMs = firebaseUser.metadata?.lastSignInTime
-            ? new Date(firebaseUser.metadata.lastSignInTime).getTime()
-            : 0;
-          const existingStarted = parseInt(localStorage.getItem(SESSION_STARTED_KEY) || "0", 10);
-          if (!existingStarted || (Number.isFinite(lastSignInMs) && lastSignInMs > existingStarted)) {
-            localStorage.setItem(
-              SESSION_STARTED_KEY,
-              String(Number.isFinite(lastSignInMs) && lastSignInMs > 0 ? lastSignInMs : Date.now())
-            );
-          }
         } catch (e) { }
 
         setLoading(false);
@@ -434,9 +345,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 try {
                   sessionStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
                   localStorage.setItem(EXPLICIT_LOGIN_KEY, "true");
-                  if (!localStorage.getItem(SESSION_STARTED_KEY)) {
-                    localStorage.setItem(SESSION_STARTED_KEY, Date.now().toString());
-                  }
                 } catch (e) { }
                 if (hasOAuthSuccess && typeof window !== "undefined") {
                   const cleanUrl = `${window.location.pathname}${window.location.hash}`;
@@ -452,7 +360,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 try {
                   localStorage.removeItem(EXPLICIT_LOGIN_KEY);
                   sessionStorage.removeItem(EXPLICIT_LOGIN_KEY);
-                  localStorage.removeItem(SESSION_STARTED_KEY);
                 } catch (e) { }
               }
             }
