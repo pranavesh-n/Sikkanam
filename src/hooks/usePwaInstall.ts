@@ -22,6 +22,8 @@ export function usePwaInstall() {
       try {
         localStorage.setItem(INSTALLED_KEY, "true");
       } catch (e) {}
+      (window as any).deferredPwaPrompt = null;
+      setPwaInstallAvailable(false);
       setIsInstalled(true);
     };
 

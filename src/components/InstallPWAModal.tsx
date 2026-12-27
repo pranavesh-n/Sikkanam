@@ -8,6 +8,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const INSTALLED_KEY = "sikkanam_pwa_installed";
+const SESSION_DISMISSED_KEY = "sikkanam_pwa_dismissed_session";
 
 interface InstallPWAModalProps {
   isOpen?: boolean;
@@ -44,7 +45,7 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
   const isOpen = externalIsOpen !== undefined ? externalIsOpen : step === "INSTALL_PWA";
 
   const [isIOS, setIsIOS] = useState(false);
-  const [showIOSInstructions, setShowIOSInstructions] = useState(false);
+  const [showInstructions, setShowInstructions] = useState<"none" | "ios" | "manual">("none");
 
   useEffect(() => {
     if (isAlreadyInstalled() && externalIsOpen === undefined) return;
@@ -73,10 +74,15 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
     };
   }, [externalIsOpen]);
 
+  useEffect(() => {
+    if (!isOpen) setShowInstructions("none");
+  }, [isOpen]);
+
   const handleDismiss = () => {
     try {
-      localStorage.setItem(INSTALLED_KEY, "true");
+      sessionStorage.setItem(SESSION_DISMISSED_KEY, "true");
     } catch (e) {}
+    setShowInstructions("none");
     if (onClose) {
       onClose();
     } else {
@@ -85,18 +91,20 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
   };
 
   const handleInstallClick = async () => {
+    if (showInstructions !== "none") {
+      handleDismiss();
+      return;
+    }
+
     if (isIOS) {
-      setShowIOSInstructions(true);
+      setShowInstructions("ios");
       return;
     }
 
     const activePrompt = deferredPrompt || (window as any).deferredPwaPrompt;
 
     if (!activePrompt) {
-      try {
-        localStorage.setItem(INSTALLED_KEY, "true");
-      } catch (e) {}
-      handleDismiss();
+      setShowInstructions("manual");
       return;
     }
 
@@ -171,7 +179,7 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
           </p>
 
           {/* Benefits List */}
-          {!showIOSInstructions ? (
+          {showInstructions === "none" ? (
             <div className="w-full space-y-3.5 text-left mb-8 bg-muted/40 p-4 rounded-2xl border border-border/50">
               <div className="flex items-start space-x-3">
                 <div className="mt-0.5 p-1 bg-orange-500/10 text-orange-600 dark:text-orange-400 rounded-lg">
@@ -200,7 +208,7 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
                 </div>
               </div>
             </div>
-          ) : (
+          ) : showInstructions === "ios" ? (
             /* iOS Specific Instructions */
             <div className="w-full text-left mb-6 bg-orange-500/10 p-4 rounded-2xl border border-orange-500/30 space-y-3">
               <p className="text-xs sm:text-sm text-foreground font-medium">
@@ -215,6 +223,15 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
                 <span>Scroll down and select <PlusSquare className="w-4 h-4 inline text-orange-600 mx-1" /> <strong>Add to Home Screen</strong>.</span>
               </div>
             </div>
+          ) : (
+            <div className="w-full text-left mb-6 bg-orange-500/10 p-4 rounded-2xl border border-orange-500/30 space-y-2">
+              <p className="text-xs sm:text-sm text-foreground font-medium">
+                To install Sikkanam:
+              </p>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Open your browser menu (<strong>⋮</strong> or <strong>Share</strong>) and select <strong>Install App</strong> or <strong>Add to Home Screen</strong>.
+              </p>
+            </div>
           )}
 
           {/* Action Buttons */}
@@ -223,7 +240,7 @@ export default function InstallPWAModal({ isOpen: externalIsOpen, onClose }: Ins
               onClick={handleInstallClick}
               className="w-full py-3.5 px-4 bg-orange-600 hover:bg-orange-700 text-white font-semibold rounded-xl shadow-lg shadow-orange-600/25 active:scale-[0.98] transition-all flex items-center justify-center space-x-2 text-sm sm:text-base"
             >
-              <span>{showIOSInstructions ? "Got it" : "Install App"}</span>
+              <span>{showInstructions !== "none" ? "Got it" : "Install App"}</span>
             </button>
 
             <button
