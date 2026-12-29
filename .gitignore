@@ -74,6 +74,9 @@ tmp/
 playwright-report/
 test-results/
 playwright/.cache/
+.playwright-mcp/
+.playwright-cli/
+/e2e-*.png
 
 # TestSprite runtime artifacts (keep test code, ignore execution artifacts)
 testsprite_tests/tmp/
@@ -99,6 +102,7 @@ database-debug.log
 # ─────────────────────────────────────────
 export.geojson
 blobs/
+manifests/
 *.geojson
 
 # ─────────────────────────────────────────
@@ -138,4 +142,9 @@ scratch/
 report.*.json
 graphify-out/
 .agents/
+.codex/
+.cursor/
+.gemini/
+.grok/
+.impeccable/
 agensi-skill/
