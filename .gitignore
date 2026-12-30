@@ -76,6 +76,8 @@ test-results/
 playwright/.cache/
 .playwright-mcp/
 .playwright-cli/
+.playwright/
+.mcp.json
 /e2e-*.png
 
 # TestSprite runtime artifacts (keep test code, ignore execution artifacts)
