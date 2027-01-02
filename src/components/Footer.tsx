@@ -86,7 +86,7 @@ export const Footer: React.FC = () => {
           <span className="text-border hidden sm:inline">•</span>
 
           <span className="text-foreground/80 font-semibold">
-            © 2026 {appConfig.name} · Made in Tamil Nadu, India
+            © 2027 {appConfig.name} · Made in Tamil Nadu, India
           </span>
         </div>
       </div>
@@ -172,7 +172,7 @@ export const Footer: React.FC = () => {
               Privacy Policy
             </h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Effective Date: September 2026 • Sikkanam Travel Platform
+              Last Updated: January 2027 • Sikkanam Travel Platform
             </p>
 
             <div className="space-y-3 text-xs text-muted-foreground leading-relaxed">
@@ -219,7 +219,7 @@ export const Footer: React.FC = () => {
               Terms of Service
             </h3>
             <p className="text-xs text-muted-foreground mb-4">
-              Last Updated: September 2026 • Sikkanam Travel Platform
+              Last Updated: January 2027 • Sikkanam Travel Platform
             </p>
 
             <div className="space-y-3 text-xs text-muted-foreground leading-relaxed">
